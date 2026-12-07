@@ -1,0 +1,2 @@
+tests: uv run pytest -q -m "not live"
+lint: git diff --cached --name-only --diff-filter=ACM | grep -E '\.py$' | xargs -r uv run ruff check

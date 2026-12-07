@@ -1,0 +1,28 @@
+[project]
+name = "f1-dashboard"
+version = "0.1.0"
+description = "OpenF1 telemetry pipeline (bronze, silver, gold on PySpark) and race dashboard"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "httpx>=0.29.0",
+    "matplotlib>=3.11.2",
+    "pyspark>=4.3.0",
+]
+
+[project.scripts]
+f1-collect = "f1_dashboard.collect:main"
+f1-circuit = "f1_dashboard.circuit:main"
+
+[build-system]
+requires = ["uv_build>=0.12.13,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.pytest.ini_options]
+markers = ["live: checks a session f1-collect has put in bronze (run after collecting)"]
