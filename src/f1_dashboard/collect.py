@@ -1,4 +1,4 @@
-"""Collect one OpenF1 session into bronze: each response saved as it came, one file per request.
+"""Collect OpenF1 sessions into bronze: each response saved as it came, one file per request.
 
 Bronze layout (decided 2026-12-07):
     <root>/meetings/meeting_<meeting_key>.json
@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
-from f1_dashboard.openf1 import OpenF1Client
+from f1_dashboard.openf1 import OpenF1Client, OpenF1Error
 
 DEFAULT_BRONZE_ROOT = Path.home() / "f1-data" / "bronze"
 
@@ -37,6 +37,19 @@ SESSION_ENDPOINTS = (
 # driver came back as one 5.6 MB response (car_data, 2026 Abu Dhabi, checked 2026-12-07),
 # so no time windows are needed.
 DRIVER_ENDPOINTS = ("car_data", "location")
+# Sessions a season backfill takes: every race-weekend session. Pre-season
+# testing ("Day 1" to "Day 3") is left out (decided 2026-12-07).
+WEEKEND_SESSIONS = frozenset(
+    {
+        "Practice 1",
+        "Practice 2",
+        "Practice 3",
+        "Sprint Qualifying",
+        "Sprint",
+        "Qualifying",
+        "Race",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -57,6 +70,20 @@ def latest_race(sessions: list[dict], now: datetime) -> dict:
     if not finished:
         raise ValueError("no finished race session in the list")
     return max(finished, key=lambda s: datetime.fromisoformat(s["date_end"]))
+
+
+def backfill_sessions(sessions: list[dict], now: datetime) -> list[dict]:
+    """Finished, not cancelled race-weekend sessions, newest first."""
+    picked = [
+        s
+        for s in sessions
+        if s["session_name"] in WEEKEND_SESSIONS
+        and not s["is_cancelled"]
+        and datetime.fromisoformat(s["date_end"]) < now
+    ]
+    return sorted(
+        picked, key=lambda s: datetime.fromisoformat(s["date_end"]), reverse=True
+    )
 
 
 def plan_requests(session: dict, driver_numbers: list[int]) -> list[Request]:
@@ -134,6 +161,36 @@ def collect_session(client: OpenF1Client, root: Path, session: dict) -> tuple[in
     return written, skipped
 
 
+def collect_sessions(
+    client: OpenF1Client, root: Path, sessions: list[dict], report=print
+) -> tuple[int, int, list[dict]]:
+    """Collect each session in turn; one that fails is reported and the rest go on.
+
+    Returns (files written, files already there, failed sessions). Running the
+    same sessions again retries only what is missing.
+    """
+    written = skipped = 0
+    failed = []
+    for number, session in enumerate(sessions, 1):
+        started = time.monotonic()
+        prefix = f"[{number}/{len(sessions)}] {describe(session)}"
+        try:
+            new, old = collect_session(client, root, session)
+        # OpenF1 giving up, or a session with no drivers. Anything else, such as
+        # a full disk, would fail every session alike, so it stops the run.
+        except (OpenF1Error, ValueError) as error:
+            failed.append(session)
+            report(f"{prefix}: FAILED {error!r}")
+            continue
+        written += new
+        skipped += old
+        report(
+            f"{prefix}: {new} written, {old} already there, "
+            f"{time.monotonic() - started:.0f}s"
+        )
+    return written, skipped, failed
+
+
 def latest_collected_session(root: Path) -> dict:
     sessions = [
         s
@@ -155,30 +212,47 @@ def describe(session: dict) -> str:
 
 
 def main(argv: list[str] | None = None) -> None:
-    parser = argparse.ArgumentParser(
-        description="Collect one OpenF1 session into bronze."
+    parser = argparse.ArgumentParser(description="Collect OpenF1 sessions into bronze.")
+    which = parser.add_mutually_exclusive_group()
+    which.add_argument(
+        "--session-key",
+        type=int,
+        help="one session (default: the latest finished race)",
     )
-    parser.add_argument(
-        "--session-key", type=int, help="default: the latest finished race"
+    which.add_argument(
+        "--year",
+        type=int,
+        nargs="+",
+        help="every finished race-weekend session of these seasons, newest first",
     )
     parser.add_argument("--bronze-root", type=Path, default=DEFAULT_BRONZE_ROOT)
     args = parser.parse_args(argv)
 
     client = OpenF1Client()
     started = time.monotonic()
-    if args.session_key is None:
-        session = latest_race(
-            client.get_json("sessions", session_name="Race"), datetime.now(UTC)
-        )
+    if args.year:
+        listed = [
+            s for year in args.year for s in client.get_json("sessions", year=year)
+        ]
+        sessions = backfill_sessions(listed, datetime.now(UTC))
+    elif args.session_key is None:
+        races = client.get_json("sessions", session_name="Race")
+        sessions = [latest_race(races, datetime.now(UTC))]
     else:
-        found = client.get_json("sessions", session_key=args.session_key)
-        if not found:
+        sessions = client.get_json("sessions", session_key=args.session_key)
+        if not sessions:
             parser.error(f"OpenF1 has no session {args.session_key}")
-        session = found[0]
-    print(describe(session))
 
-    written, skipped = collect_session(client, args.bronze_root, session)
+    written, skipped, failed = collect_sessions(
+        client,
+        args.bronze_root,
+        sessions,
+        report=lambda line: print(line, flush=True),
+    )
     print(
-        f"{written} files written, {skipped} already there, "
+        f"{len(sessions)} sessions, {written} files written, {skipped} already there, "
         f"{client.requests_sent} requests, {time.monotonic() - started:.0f}s -> {args.bronze_root}"
     )
+    if failed:
+        keys = " ".join(str(s["session_key"]) for s in failed)
+        raise SystemExit(f"{len(failed)} sessions failed: {keys}. Run again to retry.")
