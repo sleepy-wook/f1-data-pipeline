@@ -13,6 +13,7 @@ dependencies = [
 [project.scripts]
 f1-collect = "f1_dashboard.collect:main"
 f1-circuit = "f1_dashboard.circuit:main"
+f1-silver = "f1_dashboard.silver:main"
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
