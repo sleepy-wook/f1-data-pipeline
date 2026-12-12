@@ -158,3 +158,20 @@ def test_season_addresses(client):
     assert client.get("/api/seasons").json() == [2026]
     assert client.get("/api/seasons/2026/summary").json()[0]["wins"] == 1
     assert client.get("/api/seasons/2026/points").json()[0]["total_points"] == 25.0
+
+
+def test_the_built_dashboard_is_served_beside_the_api(client, tmp_path):
+    site = tmp_path / "dist"
+    (site / "assets").mkdir(parents=True)
+    (site / "index.html").write_text("<title>F1</title>")
+    (site / "assets" / "a.js").write_text("let a = 1")
+    (tmp_path / "secret.txt").write_text("not for the web")
+    api.serve_web(site)
+    assert "<title>F1</title>" in client.get("/").text
+    assert (
+        "<title>F1</title>" in client.get("/season/2026").text
+    )  # a page address, routed in the browser
+    assert client.get("/assets/a.js").text == "let a = 1"
+    assert "not for the web" not in client.get("/%2e%2e/secret.txt").text
+    assert client.get("/api/health").json() == {"ok": True}
+    assert client.get("/api/nothing").status_code == 404

@@ -1,9 +1,10 @@
 """HTTP API the dashboard reads: gold parquet (and two silver tables for names) through DuckDB.
 
-    f1-api [--host 127.0.0.1] [--port 8200]
+    f1-api [--host 127.0.0.1] [--port 8200] [--web web/dist]
 
 The data folder is F1_DATA (default ~/f1-data), holding gold/ and silver/. Every answer is
-JSON. Coordinates are OpenF1's (1 unit = 0.1 m), times are seconds from the session's real
+JSON. With --web the built dashboard is answered from the same address, so one process is the whole
+site. Coordinates are OpenF1's (1 unit = 0.1 m), times are seconds from the session's real
 start unless a field says otherwise.
 """
 
@@ -17,6 +18,7 @@ from pathlib import Path
 import duckdb
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse
 
 STEP = 0.25  # seconds between replay rows, as gold writes them
 
@@ -252,11 +254,34 @@ def season_points(year: int) -> list[dict]:
     return found
 
 
+def serve_web(folder: Path) -> None:
+    """Answer with the built dashboard too: its files, and index.html for any other page address."""
+    folder = folder.resolve()
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def page(path: str) -> FileResponse:
+        if path.startswith("api/"):
+            raise HTTPException(404, f"no such address: /{path}")
+        file = (folder / path).resolve()
+        if file.is_file() and folder in file.parents:
+            return FileResponse(file)
+        return FileResponse(folder / "index.html")
+
+
 def main() -> None:
     import uvicorn
 
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8200)
+    parser.add_argument(
+        "--web", type=Path, help="folder of the built dashboard (web/dist)"
+    )
     args = parser.parse_args()
+    if args.web:
+        if not (args.web / "index.html").is_file():
+            parser.error(
+                f"no index.html in {args.web}: build the dashboard first (npm run build in web/)"
+            )
+        serve_web(args.web)
     uvicorn.run(app, host=args.host, port=args.port)
