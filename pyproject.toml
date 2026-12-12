@@ -14,6 +14,7 @@ dependencies = [
 f1-collect = "f1_dashboard.collect:main"
 f1-circuit = "f1_dashboard.circuit:main"
 f1-silver = "f1_dashboard.silver:main"
+f1-gold = "f1_dashboard.gold:main"
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
