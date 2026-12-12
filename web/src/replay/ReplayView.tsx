@@ -4,7 +4,7 @@ import type { Clock } from "../useClock";
 import { followed, poseAt, stepAt, type Replay } from "./replay";
 import { drawScene, makeCircuit, REF_SCALE, type CarNow, type Circuit } from "./scene";
 import { carStack, makeScenery, type Scenery, type Stack } from "./sprites";
-import { stageSideways } from "./staging";
+import { stageSideways, startLine } from "./staging";
 import { makeTrack, project, type Point } from "./track";
 
 type Props = {
@@ -36,7 +36,7 @@ export function ReplayView({ session, replay, outline, clock, chosen }: Props) {
     if (!canvas?.getContext("2d")) return;
     art ??= makeScenery();
     const scenery = art;
-    const circuit: Circuit = makeCircuit(track, scenery);
+    const circuit: Circuit = makeCircuit(track, scenery, standingGrid ? startLine(track, replay) : null);
     const stacks: Record<string, Stack> = {};
     for (const id of Object.keys(replay.cars)) stacks[id] = carStack(colours[id] ?? GREY);
     const hints: Record<string, number | undefined> = {};
@@ -77,7 +77,7 @@ export function ReplayView({ session, replay, outline, clock, chosen }: Props) {
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [track, replay, sideways, colours, clock.now]);
+  }, [track, replay, sideways, standingGrid, colours, clock.now]);
 
   return (
     <figure className="replay">
@@ -85,7 +85,7 @@ export function ReplayView({ session, replay, outline, clock, chosen }: Props) {
       <figcaption>
         <span className="staged-note">
           <b>좌우 위치는 연출</b>이에요. 좌표에 좌우 정보가 없어서 두 줄 출발 대형과 나란히 달리는 모습은 규칙으로
-          그렸어요. 앞뒤 위치는 실제 그대로예요.
+          그렸어요. 앞뒤 위치는 실제 그대로예요. 출발선은 출발 대형 바로 앞에 맞춰 그렸어요.
         </span>
       </figcaption>
     </figure>

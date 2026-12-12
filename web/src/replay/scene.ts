@@ -2,7 +2,7 @@
 // Everything is in whole canvas pixels with smoothing off; CSS scales the canvas up.
 
 import { type Scenery, type Stack } from "./sprites";
-import { corners, type Point, type Track } from "./track";
+import { corners, pointAt, type Point, type Track } from "./track";
 
 /** Pixels per unit at which scenery is drawn 1:1 and a car (48 px) is about 2.5 times its real size. */
 export const REF_SCALE = 0.33;
@@ -11,11 +11,18 @@ const ROAD = 380;
 
 export type Placed = { x: number; y: number; rot: number; room: number; stack: Stack };
 
-export type Circuit = { track: Track; corners: Point[][]; scenery: Placed[]; box: Box };
+export type Circuit = {
+  track: Track;
+  corners: Point[][];
+  scenery: Placed[];
+  box: Box;
+  /** Where the chequered line is drawn, as distance along the lap; null draws none. */
+  line: number | null;
+};
 type Box = { x0: number; x1: number; y0: number; y1: number };
 
 /** Where stands, the pit building and trees go: worked out from the outline, not from the real circuit. */
-export function makeCircuit(track: Track, art: Scenery): Circuit {
+export function makeCircuit(track: Track, art: Scenery, line: number | null): Circuit {
   const P = track.points;
   const N = P.length;
   const xs = P.map((p) => p[0]);
@@ -55,7 +62,7 @@ export function makeCircuit(track: Track, art: Scenery): Circuit {
     if (near(x, y) > 560 && free(x, y, 50)) scenery.push({ x, y, rot: 0, room: 50, stack: art.trees[n % 3]! });
   }
   scenery.sort((a, b) => b.y - a.y);
-  return { track, corners: corners(track), scenery, box };
+  return { track, corners: corners(track), scenery, box, line };
 }
 
 export type CarNow = { id: string; x: number; y: number; heading: number; stack: Stack; colour: string };
@@ -145,13 +152,13 @@ export function drawScene(canvas: HTMLCanvasElement, circuit: Circuit, art: Scen
   ctx.strokeStyle = "#51545d";
   ctx.lineWidth = Math.max(1, W * 0.45);
   line(P, true);
-  if (W > 8) {
+  if (W > 8 && circuit.line !== null) {
     // chequered start line
     const c = W / 6;
-    const dir = Math.atan2(P[1]![1] - P[0]![1], P[1]![0] - P[0]![0]);
+    const at = pointAt(circuit.track, circuit.line);
     ctx.save();
-    ctx.translate(sx(P[0]![0]), sy(P[0]![1]));
-    ctx.rotate(-dir);
+    ctx.translate(sx(at.x), sy(at.y));
+    ctx.rotate(-at.dir);
     for (let r = 0; r < 2; r++)
       for (let n = 0; n < 6; n++) {
         ctx.fillStyle = (r + n) % 2 ? "#17181c" : "#f4f1e6";

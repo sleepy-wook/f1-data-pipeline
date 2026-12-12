@@ -5,6 +5,9 @@
 //     does not put it beside its next neighbour, else the one in front), fully across by GAP_NEAR, and
 //     then keeps that side for at least HOLD steps;
 //   - with nobody near, a car drifts back to the line.
+//   - the start line is drawn LINE_AHEAD in front of the first car of a standing grid. The outline's first
+//     point is where a timed lap begins in the data, and the pole car stands anywhere from 143 m behind it
+//     to 363 m past it depending on the circuit (59 standing grids measured), so it is not the line.
 // Distance along the track stays as measured. The screen must say that sideways position is staged.
 
 import type { Replay } from "./replay";
@@ -14,6 +17,8 @@ export const GAP_FAR = 200;
 export const GAP_NEAR = 120;
 export const SIDE = 75;
 const HOLD = 16;
+/** From the centre of the front car to the start line: clear of the car as drawn (about 14 m long). */
+export const LINE_AHEAD = 120;
 const EASE = 0.2;
 
 /** Sideways offset (units, + = left of the driving direction) of every car at every step. */
@@ -82,6 +87,22 @@ export function stageSideways(track: Track, replay: Replay, standingGrid: boolea
     });
   }
   return out;
+}
+
+/** Distance along the lap where the start line is drawn: just ahead of the grid. Null without cars. */
+export function startLine(track: Track, replay: Replay): number | null {
+  for (let k = 0; k < replay.steps; k++) {
+    const here: number[] = [];
+    for (const car of Object.values(replay.cars)) {
+      const x = car.x[k];
+      const y = car.y[k];
+      if (x != null && y != null) here.push(project(track, x, y).s);
+    }
+    if (!here.length) continue;
+    const front = here.reduce((a, b) => (ahead(track, b, a) > 0 ? b : a));
+    return (front + LINE_AHEAD) % track.lap;
+  }
+  return null;
 }
 
 /** Move a position sideways by `offset` along the track's left direction there. */

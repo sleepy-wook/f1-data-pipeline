@@ -1,6 +1,6 @@
 import { followed, leader, poseAt, stepAt, turn, type Car, type Replay } from "./replay";
-import { GAP_NEAR, SIDE, shifted, stageSideways } from "./staging";
-import { makeTrack, project, usableOutline, type Point } from "./track";
+import { GAP_NEAR, LINE_AHEAD, SIDE, shifted, stageSideways, startLine } from "./staging";
+import { makeTrack, pointAt, project, usableOutline, type Point } from "./track";
 
 /** A 4 km square lap, a point every 10 m, driven counter-clockwise from the origin along +x. */
 const square: Point[] = [];
@@ -30,6 +30,13 @@ test("a standing grid alternates left and right from the front, a full column wi
   const lat = stageSideways(track, grid(4), true);
   expect([1, 2, 3, 4, 5, 6].map((n) => Math.sign(lat[String(n)]![0]!))).toEqual([1, -1, 1, -1, 1, -1]);
   expect(Math.abs(lat["1"]![3]!)).toBeCloseTo(SIDE, 0);
+});
+
+test("the start line is drawn just ahead of the front car of the grid, not at the outline's first point", () => {
+  const s = startLine(track, grid(2))!;
+  expect(s).toBeCloseTo(5000 - 80 + LINE_AHEAD, 3);
+  expect(pointAt(track, s)).toEqual({ x: s, y: 0, dir: 0 });
+  expect(startLine(track, { t0: 0, step: 0.25, steps: 2, cars: {} })).toBeNull();
 });
 
 test("without a standing grid the cars start on the line", () => {

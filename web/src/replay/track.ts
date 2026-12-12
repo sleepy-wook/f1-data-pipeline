@@ -69,6 +69,18 @@ export function project(track: Track, x: number, y: number, hint?: number): Proj
   return out;
 }
 
+/** The place `s` along the lap, and the driving direction there (radians). */
+export function pointAt(track: Track, s: number): { x: number; y: number; dir: number } {
+  const { points, cum, lap } = track;
+  const at = ((s % lap) + lap) % lap;
+  let i = 0;
+  while (i < points.length - 1 && cum[i + 1]! <= at) i++;
+  const a = points[i]!;
+  const b = points[(i + 1) % points.length]!;
+  const u = (at - cum[i]!) / (cum[i + 1]! - cum[i]! || 1);
+  return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, dir: Math.atan2(b[1] - a[1], b[0] - a[0]) };
+}
+
 /** How far `a` is in front of `b` along the lap (negative when behind), the short way round. */
 export function ahead(track: Track, a: number, b: number): number {
   return ((a - b + track.lap * 1.5) % track.lap) - track.lap / 2;
