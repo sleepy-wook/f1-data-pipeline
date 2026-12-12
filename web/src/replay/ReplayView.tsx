@@ -3,9 +3,9 @@ import type { SessionDetail } from "../api";
 import type { Clock } from "../useClock";
 import { lastName } from "../DriverName";
 import { Seg } from "../Seg";
-import { followed, poseAt, steadied, stepAt, type Replay } from "./replay";
+import { followed, poseAt, steadiedCar, stepAt, type Car, type Replay } from "./replay";
 import type { CarNow, Scene, View } from "./scene";
-import { stageSideways, startLine } from "./staging";
+import { stagingSideways, startLine } from "./staging";
 import { makeTrack, project, type Point } from "./track";
 
 type Props = {
@@ -31,9 +31,42 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
   const [view, setView] = useState<View>("chase");
   const [failed, setFailed] = useState(false);
   const track = useMemo(() => makeTrack(outline), [outline]);
-  const replay = useMemo(() => steadied(track, received), [track, received]);
   const standingGrid = session.is_rolling_start === false;
-  const sideways = useMemo(() => stageSideways(track, replay, standingGrid), [track, replay, standingGrid]);
+  // The cars are evened out and placed sideways before anything is drawn: about a second of work for a
+  // race, done a piece at a time so the page keeps answering. The 3D code is fetched meanwhile.
+  const [ready, setReady] = useState<{ from: Replay; replay: Replay; sideways: Record<string, Float32Array> } | null>(null);
+  useEffect(() => {
+    let stopped = false;
+    // hand the page back whenever 12 ms have gone by
+    let since = performance.now();
+    const pause = async () => {
+      if (performance.now() - since < 12) return;
+      await new Promise((go) => setTimeout(go));
+      since = performance.now();
+    };
+    void import("./scene").catch(() => {});
+    void (async () => {
+      const cars: Record<string, Car> = {};
+      for (const [id, car] of Object.entries(received.cars)) {
+        cars[id] = steadiedCar(track, car, received.steps);
+        await pause();
+        if (stopped) return;
+      }
+      const replay = { ...received, cars };
+      const work = stagingSideways(track, replay, standingGrid);
+      for (;;) {
+        const next = work.next();
+        if (next.done) return setReady({ from: received, replay, sideways: next.value });
+        await pause();
+        if (stopped) return;
+      }
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [track, received, standingGrid]);
+  const prepared = ready?.from === received ? ready : null;
+  const replay = prepared?.replay ?? received;
   const colours = useMemo(() => {
     const team = Object.fromEntries(session.drivers.map((d) => [String(d.driver_number), d.team_colour ?? GREY]));
     return Object.fromEntries(Object.keys(replay.cars).map((id) => [id, team[id] ?? GREY]));
@@ -49,7 +82,8 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || !prepared) return;
+    const { sideways } = prepared;
     let scene: Scene | null = null;
     let stopped = false;
     let frame = 0;
@@ -91,7 +125,7 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
       cancelAnimationFrame(frame);
       scene?.dispose();
     };
-  }, [track, replay, sideways, standingGrid, colours, names, clock.now]);
+  }, [track, replay, prepared, standingGrid, colours, names, clock.now]);
 
   return (
     <figure className="replay">

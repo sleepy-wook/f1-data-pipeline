@@ -96,7 +96,7 @@ def client(tmp_path, monkeypatch):
         " 25.0::DOUBLE AS total_points",
     )
     monkeypatch.setenv("F1_DATA", str(tmp_path))
-    api.replay_grid.cache_clear()
+    api.replay_packed.cache_clear()
     return TestClient(api.app)
 
 

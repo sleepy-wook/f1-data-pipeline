@@ -56,6 +56,15 @@ function onTrack(track: Track, replay: Replay, k: number, hint?: Record<string, 
 
 /** Sideways offset (units, + = left of the driving direction) of every car at every step. */
 export function stageSideways(track: Track, replay: Replay, standingGrid: boolean): Record<string, Float32Array> {
+  const work = stagingSideways(track, replay, standingGrid);
+  for (;;) {
+    const next = work.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** `stageSideways` in pieces of 500 steps (a whole race is half a second of work), for a screen that must not freeze. */
+export function* stagingSideways(track: Track, replay: Replay, standingGrid: boolean): Generator<void, Record<string, Float32Array>> {
   const out: Record<string, Float32Array> = {};
   const place: Record<string, number> = {}; // -1 right, 0 on the line, 1 left
   const lat: Record<string, number> = {};
@@ -73,6 +82,7 @@ export function stageSideways(track: Track, replay: Replay, standingGrid: boolea
   }
 
   for (let k = 0; k < replay.steps; k++) {
+    if (k % 500 === 499) yield;
     const here = onTrack(track, replay, k, hint);
     const forming = k <= start;
     // the place of the car `o` positions from car i, if the two are within `reach` of each other. The car

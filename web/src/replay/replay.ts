@@ -33,19 +33,24 @@ export type Pose = { x: number; y: number; heading: number };
  * Steps off the track (pit lane) and steps without coordinates stay as they came.
  */
 export function steadied(track: Track, replay: Replay): Replay {
-  const cars: Record<string, Car> = {};
+  const cars = Object.fromEntries(Object.entries(replay.cars).map(([id, car]) => [id, steadiedCar(track, car, replay.steps)]));
+  return { ...replay, cars };
+}
+
+/** One car of `steadied` (a whole race is half a second of work: the screen does it a car at a time). */
+export function steadiedCar(track: Track, car: Car, steps: number): Car {
   const wrapped = (d: number) => ((((d + track.lap / 2) % track.lap) + track.lap) % track.lap) - track.lap / 2;
-  for (const [id, car] of Object.entries(replay.cars)) {
+  {
     const x = car.x.slice();
     const y = car.y.slice();
     const h = car.h.slice();
     let k = 0;
-    while (k < replay.steps) {
+    while (k < steps) {
       // a run of steps on the track, as distance along it (not wrapped at the line)
       const from = k;
       const along: number[] = [];
       let hint: number | undefined;
-      for (; k < replay.steps; k++) {
+      for (; k < steps; k++) {
         const xk = car.x[k];
         const yk = car.y[k];
         if (xk == null || yk == null) break;
@@ -79,7 +84,7 @@ export function steadied(track: Track, replay: Replay): Replay {
       }
       if (k === from) k++;
     }
-    for (let i = 0; i < replay.steps; i++) {
+    for (let i = 0; i < steps; i++) {
       const a = x[i - 1] != null ? i - 1 : i;
       const b = x[i + 1] != null ? i + 1 : i;
       if (x[i] == null) continue;
@@ -90,13 +95,12 @@ export function steadied(track: Track, replay: Replay): Replay {
     }
     // and each heading leans a quarter towards the one before and the one after
     const path = h.slice();
-    for (let i = 1; i < replay.steps - 1; i++) {
+    for (let i = 1; i < steps - 1; i++) {
       const [a, b, c] = [path[i - 1], path[i], path[i + 1]];
       if (a != null && b != null && c != null) h[i] = b + (turn(b, a) + turn(b, c)) / 4;
     }
-    cars[id] = { ...car, x, y, h };
+    return { ...car, x, y, h };
   }
-  return { ...replay, cars };
 }
 
 /** The step at or before `seconds`, and how far (0..1) towards the next one. */

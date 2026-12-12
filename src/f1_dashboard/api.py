@@ -11,6 +11,8 @@ start unless a field says otherwise.
 from __future__ import annotations
 
 import argparse
+import gzip
+import json
 import os
 from functools import lru_cache
 from pathlib import Path
@@ -18,7 +20,7 @@ from pathlib import Path
 import duckdb
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 STEP = 0.25  # seconds between replay rows, as gold writes them
 
@@ -110,7 +112,6 @@ def get_session(session_key: int) -> dict:
     return out
 
 
-@lru_cache(maxsize=4)
 def replay_grid(session_key: int) -> dict:
     """One session's replay as arrays on a common clock: value k of every array is at t0 + k * step."""
     data = rows(
@@ -144,10 +145,16 @@ def replay_grid(session_key: int) -> dict:
 
 
 @app.get("/api/sessions/{session_key}/replay")
-def replay(session_key: int) -> dict:
+def replay(session_key: int) -> Response:
     """Per car: x, y, h (heading, degrees), v (km/h), p (position), one value per step; null where unknown."""
     session(session_key)
-    return replay_grid(session_key)
+    return Response(replay_packed(session_key), media_type="application/json", headers={"Content-Encoding": "gzip"})
+
+
+@lru_cache(maxsize=4)
+def replay_packed(session_key: int) -> bytes:
+    """The replay as it goes out: a race is 9 MB of JSON, and writing and packing it takes a second, so once."""
+    return gzip.compress(json.dumps(replay_grid(session_key), separators=(",", ":")).encode(), compresslevel=6)
 
 
 @app.get("/api/sessions/{session_key}/outline")
