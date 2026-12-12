@@ -1,4 +1,4 @@
-import { followed, leader, poseAt, stepAt, turn, type Car, type Replay } from "./replay";
+import { followed, leader, poseAt, steadied, stepAt, turn, type Car, type Replay } from "./replay";
 import { CAR_LENGTH, LINE_AHEAD, SIDE, shifted, stageSideways, startLine } from "./staging";
 import { makeTrack, pointAt, project, usableOutline, type Point } from "./track";
 
@@ -131,4 +131,16 @@ test("the camera follows the leader unless a driver with coordinates is chosen",
   expect(followed(replay, 0, null)).toBe("81");
   expect(followed(replay, 0, "4")).toBe("4");
   expect(followed(replay, 0, "63")).toBe("81");
+});
+
+test("a car whose positions come unevenly is drawn moving evenly, and an even one is left where it is", () => {
+  // 10 m and 20 m steps in turn along the bottom straight: 15 m a step on average
+  const uneven = Array.from({ length: 40 }, (_, k) => 1000 + k * 150 + (k % 2 ? 50 : 0));
+  const even = Array.from({ length: 40 }, (_, k) => 1000 + k * 150);
+  const replay: Replay = { t0: 0, step: 0.25, steps: 40, cars: { "1": car(uneven, 1, 30), "2": car(even, 2) } };
+  const out = steadied(track, replay);
+  const steps = (xs: (number | null)[]) => xs.slice(3, 37).map((x, i) => xs[i + 4]! - x!);
+  for (const d of steps(out.cars["1"]!.x)) expect(Math.abs(d - 150)).toBeLessThan(15);
+  for (let k = 0; k < 40; k++) expect(out.cars["2"]!.x[k]).toBeCloseTo(even[k]!, 6);
+  expect(out.cars["1"]!.h[20]).toBeCloseTo(0, 6); // the heading is the way it travels, not the one it came with
 });

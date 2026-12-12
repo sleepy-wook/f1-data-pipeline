@@ -507,6 +507,8 @@ export async function makeScene(
   const look = new THREE.Vector3();
   let settled: View | null = null;
   let post: THREE.Vector3 | null = null;
+  let aim = 0; // the direction the following cameras look along: it comes round to the car's heading smoothly
+  let before = performance.now();
 
   return {
     draw(cars, follow, view) {
@@ -541,8 +543,15 @@ export async function makeScene(
       if (me) {
         const p = at3(me.x, me.y);
         const angle = (me.heading * Math.PI) / 180;
-        const fx = Math.cos(angle);
-        const fz = -Math.sin(angle);
+        // The following cameras ride with the car: fixed to its place, and turning after it with a short
+        // delay. (A camera that chased its own spot fell back and caught up with every change of speed.)
+        const time = performance.now();
+        const passed = Math.min(0.1, (time - before) / 1000);
+        before = time;
+        const fresh = settled !== view || eye.distanceTo(p) > 150; // a new view or a seek: no easing
+        aim = fresh ? angle : aim + Math.atan2(Math.sin(angle - aim), Math.cos(angle - aim)) * (1 - Math.exp(-passed * 4));
+        const fx = Math.cos(aim);
+        const fz = -Math.sin(aim);
         if (view === "chase") {
           want.set(p.x - fx * 13, 4.6, p.z - fz * 13);
           look.set(p.x + fx * 8, 1, p.z + fz * 8);
@@ -565,9 +574,7 @@ export async function makeScene(
           look.copy(p).setY(0.8);
           camera.fov = THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan(8 / post.distanceTo(p))), 5, 42);
         }
-        // glide when the target changes a little; jump on a seek, a new view, or a fixed camera
-        if (settled !== view || view === "tv" || eye.distanceTo(want) > 150) eye.copy(want);
-        else eye.lerp(want, 0.12);
+        eye.copy(want);
         settled = view;
         camera.position.copy(eye);
         camera.lookAt(look);

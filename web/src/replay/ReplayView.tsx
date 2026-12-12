@@ -3,7 +3,7 @@ import type { SessionDetail } from "../api";
 import type { Clock } from "../useClock";
 import { lastName } from "../DriverName";
 import { Seg } from "../Seg";
-import { followed, poseAt, stepAt, type Replay } from "./replay";
+import { followed, poseAt, steadied, stepAt, type Replay } from "./replay";
 import type { CarNow, Scene, View } from "./scene";
 import { stageSideways, startLine } from "./staging";
 import { makeTrack, project, type Point } from "./track";
@@ -24,13 +24,14 @@ const VIEWS: [View, string][] = [
   ["tv", "중계"],
 ];
 
-export function ReplayView({ session, replay, outline, clock, chosen }: Props) {
+export function ReplayView({ session, replay: received, outline, clock, chosen }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const mapRef = useRef<HTMLCanvasElement>(null);
   const whoRef = useRef<HTMLDivElement>(null);
   const [view, setView] = useState<View>("chase");
   const [failed, setFailed] = useState(false);
   const track = useMemo(() => makeTrack(outline), [outline]);
+  const replay = useMemo(() => steadied(track, received), [track, received]);
   const standingGrid = session.is_rolling_start === false;
   const sideways = useMemo(() => stageSideways(track, replay, standingGrid), [track, replay, standingGrid]);
   const colours = useMemo(() => {

@@ -16,6 +16,9 @@
 }
 @media (pointer: coarse) { :root { --control: 44px; } }
 * { box-sizing: border-box; }
+/* the scrollbar is always there: a page that grows past the window does not jump sideways, and the replay
+   (whose height follows its width) cannot flip the bar on and off */
+html { overflow-y: scroll; }
 body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
