@@ -60,3 +60,15 @@ h2 { font-size: 15px; margin: 0 0 6px; }
 .speed-chart .hover circle { stroke: #1d2620; stroke-width: 2; }
 .speed-chart .readout { font-size: 13px; min-height: 1.4em; margin: 6px 0 0; font-variant-numeric: tabular-nums; }
 .segment-map svg { width: 100%; max-width: 360px; height: auto; display: block; }
+.points-race { margin: 14px 0 0; max-width: 960px; }
+.points-race figcaption { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
+.points-race ol { list-style: none; margin: 10px 0 0; padding: 0; position: relative; font-size: 13px; }
+.points-race li { position: absolute; left: 0; right: 0; top: 0; height: 22px; display: flex; align-items: center; gap: 6px; transition: transform 0.25s linear; }
+.points-race .place { flex: 0 0 20px; text-align: right; opacity: 0.65; font-variant-numeric: tabular-nums; }
+.points-race .name { flex: 0 0 40px; }
+.points-race .track { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.points-race .bar { height: 14px; border-radius: 0 4px 4px 0; min-width: 2px; transition: width 0.25s linear; }
+.points-race .value { font-variant-numeric: tabular-nums; flex: 0 0 auto; }
+.season-table { max-width: 960px; margin-top: 8px; }
+.season-table tbody tr { cursor: default; }
+.table-scroll { overflow-x: auto; max-width: 960px; }
