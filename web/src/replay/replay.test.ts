@@ -39,6 +39,28 @@ test("the start line is drawn just ahead of the front car of the grid, not at th
   expect(startLine(track, { t0: 0, step: 0.25, steps: 2, cars: {} })).toBeNull();
 });
 
+test("a car in the pit lane is left where it is and the grid ignores it", () => {
+  const replay = grid(4);
+  // 19 m to the right of the line and further along than the pole car
+  replay.cars["99"] = { ...car(Array(4).fill(5100), 7), y: Array(4).fill(-190) };
+  const lat = stageSideways(track, replay, true);
+  expect(Array.from(lat["99"]!)).toEqual([0, 0, 0, 0]);
+  expect([1, 2, 3, 4].map((n) => Math.sign(lat[String(n)]![0]!))).toEqual([1, -1, 1, -1]);
+  expect(startLine(track, replay)).toBeCloseTo(5000 - 80 + LINE_AHEAD, 3);
+});
+
+test("grid sides come from the order at the start, also while cars are still rolling into place", () => {
+  // t0 = -1 s: the start is step 4. Car 2 arrives late from behind car 3 and is in its place by step 3.
+  const replay: Replay = {
+    t0: -1,
+    step: 0.25,
+    steps: 6,
+    cars: { "1": car(Array(6).fill(5000), 1), "2": car([4700, 4800, 4900, 4920, 4920, 4920], 2), "3": car(Array(6).fill(4840), 3) },
+  };
+  const lat = stageSideways(track, replay, true);
+  for (const k of [0, 2, 4]) expect(["1", "2", "3"].map((n) => lat[n]![k])).toEqual([SIDE, -SIDE, SIDE]);
+});
+
 test("without a standing grid the cars start on the line", () => {
   const lat = stageSideways(track, grid(1), false);
   expect(Math.abs(lat["1"]![0]!)).toBeLessThan(SIDE / 2);

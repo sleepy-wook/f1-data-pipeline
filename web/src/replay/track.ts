@@ -16,6 +16,8 @@ export type Projection = {
   /** Unit vector pointing to the left of the driving direction. */
   nx: number;
   ny: number;
+  /** Signed distance from the line (+ = left of the driving direction). */
+  d: number;
   /** Index of the outline segment, to pass as the next call's hint. */
   index: number;
 };
@@ -46,7 +48,7 @@ export function project(track: Track, x: number, y: number, hint?: number): Proj
   const { points, cum } = track;
   const n = points.length;
   let best = Infinity;
-  let out: Projection = { s: 0, nx: 0, ny: 1, index: 0 };
+  let out: Projection = { s: 0, nx: 0, ny: 1, d: 0, index: 0 };
   const consider = (i: number) => {
     const a = points[i]!;
     const b = points[(i + 1) % n]!;
@@ -54,11 +56,13 @@ export function project(track: Track, x: number, y: number, hint?: number): Proj
     const vy = b[1] - a[1];
     const len2 = vx * vx + vy * vy || 1;
     const u = Math.max(0, Math.min(1, ((x - a[0]) * vx + (y - a[1]) * vy) / len2));
-    const d = (x - a[0] - u * vx) ** 2 + (y - a[1] - u * vy) ** 2;
+    const dx = x - a[0] - u * vx;
+    const dy = y - a[1] - u * vy;
+    const d = dx * dx + dy * dy;
     if (d < best) {
       best = d;
       const len = Math.sqrt(len2);
-      out = { s: cum[i]! + u * len, nx: -vy / len, ny: vx / len, index: i };
+      out = { s: cum[i]! + u * len, nx: -vy / len, ny: vx / len, d: (vx * dy - vy * dx) / len, index: i };
     }
   };
   if (hint !== undefined) {
