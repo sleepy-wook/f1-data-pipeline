@@ -7,3 +7,10 @@ body { margin: 0; background: #1d2620; color: #f2f0e6; }
 h1 { font-size: 20px; }
 .attribution { margin-top: 24px; font-size: 12px; opacity: 0.75; }
 .attribution a { color: inherit; }
+.replay { margin: 12px 0 4px; }
+.replay canvas { width: 100%; max-width: 960px; display: block; image-rendering: pixelated; background: #5d9454; }
+.replay figcaption { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: 12px; margin-top: 6px; }
+.staged-note { opacity: 0.8; }
+.transport { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; max-width: 960px; }
+.transport input[type="range"] { flex: 1 1 220px; }
+.transport .time { font-variant-numeric: tabular-nums; }

@@ -10,7 +10,8 @@ export type Session = {
   session_type: string;
   start_time: string;
   end_time: string;
-  is_rolling_start: boolean;
+  /** Null for sessions that have no race start (qualifying). */
+  is_rolling_start: boolean | null;
   has_location: boolean;
   has_outline: boolean;
 };
