@@ -6,12 +6,20 @@ import { Season } from "./pages/Season";
 
 export function App() {
   return (
-    <div className="shell">
-      <nav className="tabs">
-        <NavLink to="/grand-prix">그랑프리 리뷰</NavLink>
-        <NavLink to="/compare">드라이버 비교</NavLink>
-        <NavLink to="/season">시즌</NavLink>
-      </nav>
+    <>
+      <header className="topbar">
+        <div className="topbar-in">
+          <span className="brand">
+            <i>F1</i> 대시보드
+          </span>
+          <nav className="tabs" aria-label="화면">
+            <NavLink to="/grand-prix">그랑프리 리뷰</NavLink>
+            <NavLink to="/compare">드라이버 비교</NavLink>
+            <NavLink to="/season">시즌</NavLink>
+          </nav>
+        </div>
+      </header>
+      <div className="shell">
       <main>
         <Routes>
           <Route path="/" element={<Navigate to="/grand-prix" replace />} />
@@ -21,6 +29,7 @@ export function App() {
         </Routes>
       </main>
       <Attribution />
-    </div>
+      </div>
+    </>
   );
 }

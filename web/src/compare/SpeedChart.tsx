@@ -35,7 +35,7 @@ export function SpeedChart({ a, b, segmentColours, gaps }: Props) {
 
   return (
     <figure className="speed-chart">
-      <figcaption>
+      <figcaption className="title">
         가장 빠른 랩의 속도 (km/h)
         <span className="legend">
           <span className="swatch" style={{ background: a.colour }} />

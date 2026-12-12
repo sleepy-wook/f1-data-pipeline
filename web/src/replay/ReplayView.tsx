@@ -109,11 +109,21 @@ export function ReplayView({ session, replay, outline, clock, chosen }: Props) {
             ))}
           </select>
         </label>
-        <span className="staged-note">
-          <b>좌우 위치는 연출</b>이에요. 좌표에 좌우 정보가 없어서 두 줄 출발 대형과 나란히 달리는 모습은 규칙으로
-          그렸어요. 앞뒤 위치는 실제 그대로예요. 출발선은 출발 대형 바로 앞에 맞춰 그렸고, 도로 폭·관중석·나무도
-          실제와 달라요. 높낮이와 피트 레인은 없어요.
-        </span>
+        <details className="staged-note">
+          <summary>
+            <span>
+              <b>좌우 위치는 연출</b>이에요.
+            </span>
+          </summary>
+          <p>
+            좌표에 좌우 정보가 없어서 두 줄 출발 대형과 나란히 달리는 모습은 규칙으로 그렸어요. 앞뒤 위치는 실제
+            그대로예요.
+          </p>
+          <p>
+            출발선은 출발 대형 바로 앞에 맞춰 그렸고, 도로 폭·관중석·나무도 실제와 달라요. 높낮이와 피트 레인은
+            없어요.
+          </p>
+        </details>
       </figcaption>
     </figure>
   );

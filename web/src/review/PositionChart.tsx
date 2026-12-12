@@ -56,7 +56,9 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
 
   return (
     <figure className="position-chart">
-      <figcaption>랩별 순위 (선을 누르면 그 차를 따라가고, 빈 곳을 누르면 그 랩으로 가요)</figcaption>
+      <figcaption className="title">
+        랩별 순위<span className="hint">선을 누르면 그 차를 따라가고, 빈 곳을 누르면 그 랩으로 가요</span>
+      </figcaption>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"

@@ -11,8 +11,8 @@ export function Season() {
   const year = params.year ? Number(params.year) : (seasons.data?.[0] ?? null);
   return (
     <section>
+      <div className="page-head">
       <h1>시즌</h1>
-      {seasons.error && <p role="alert">시즌 목록을 불러오지 못했어요 ({seasons.error})</p>}
       {seasons.data && (
         <label>
           시즌{" "}
@@ -25,6 +25,8 @@ export function Season() {
           </select>
         </label>
       )}
+      </div>
+      {seasons.error && <p role="alert">시즌 목록을 불러오지 못했어요 ({seasons.error})</p>}
       {year !== null && <Year key={year} year={year} />}
     </section>
   );
@@ -35,12 +37,12 @@ function Year({ year }: { year: number }) {
   const summary = useApi<SummaryRow[]>(`/seasons/${year}/summary`);
   const failed = points.error ?? summary.error;
   if (failed) return <p role="alert">이 시즌을 불러오지 못했어요 ({failed})</p>;
-  if (!points.data || !summary.data) return <p>불러오는 중…</p>;
+  if (!points.data || !summary.data) return <p className="status">불러오는 중…</p>;
   return (
     <>
       <PointsRace rows={points.data} />
       <SummaryCards summary={summary.data} />
-      <p className="legend">수집한 경주와 스프린트 결과로 계산한 값이에요. 공식 기록과 다를 수 있어요.</p>
+      <p className="footnote">수집한 경주와 스프린트 결과로 계산한 값이에요. 공식 기록과 다를 수 있어요.</p>
     </>
   );
 }

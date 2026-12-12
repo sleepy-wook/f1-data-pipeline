@@ -16,9 +16,9 @@ export function PointsRace({ rows }: { rows: PointsRow[] }) {
   };
   return (
     <figure className="points-race">
-      <figcaption>포인트 누적</figcaption>
+      <figcaption className="title">포인트 누적</figcaption>
       <div className="transport">
-        <button type="button" onClick={replay}>
+        <button type="button" className="primary" onClick={replay}>
           {clock.playing ? "멈춤" : "재생"}
         </button>
         <input

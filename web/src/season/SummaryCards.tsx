@@ -8,7 +8,7 @@ export function SummaryCards({ summary }: { summary: SummaryRow[] }) {
       <div className="lap-cards">
         {champion && (
           <div className="lap-card">
-            <div>포인트 1위</div>
+            <div className="label">포인트 1위</div>
             <div className="lap-time">
               <span className="swatch" style={{ background: `#${champion.team_colour ?? "888888"}` }} />
               {champion.name_acronym}
@@ -20,7 +20,7 @@ export function SummaryCards({ summary }: { summary: SummaryRow[] }) {
         )}
         {seasonLeaders(summary).map((l) => (
           <div className="lap-card" key={l.label}>
-            <div>{l.label}</div>
+            <div className="label">{l.label}</div>
             <div className="lap-time">{l.drivers.length ? l.drivers.map((d) => d.name_acronym).join(" · ") : "없음"}</div>
             <div className="team">{l.drivers.length ? `${l.value}번` : "이 시즌에는 없어요"}</div>
           </div>

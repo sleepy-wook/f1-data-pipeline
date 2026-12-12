@@ -14,9 +14,11 @@ export function Compare() {
   const key = sessionKey ? Number(sessionKey) : null;
   return (
     <section>
-      <h1>드라이버 비교</h1>
+      <div className="page-head">
+        <h1>드라이버 비교</h1>
+        {sessions.data && <SessionPicker sessions={sessions.data} value={key} onChange={(k) => navigate(`/compare/${k}`)} />}
+      </div>
       {sessions.error && <p role="alert">세션 목록을 불러오지 못했어요 ({sessions.error})</p>}
-      {sessions.data && <SessionPicker sessions={sessions.data} value={key} onChange={(k) => navigate(`/compare/${k}`)} />}
       {key !== null && <Laps key={key} sessionKey={key} />}
     </section>
   );
@@ -30,7 +32,7 @@ function Laps({ sessionKey }: { sessionKey: number }) {
 
   const failed = session.error ?? laps.error ?? segments.error;
   if (failed) return <p role="alert">이 세션을 불러오지 못했어요 ({failed})</p>;
-  if (!session.data || !laps.data || !segments.data) return <p>불러오는 중…</p>;
+  if (!session.data || !laps.data || !segments.data) return <p className="status">불러오는 중…</p>;
 
   const byNumber = new Map(session.data.drivers.map((d) => [String(d.driver_number), d]));
   // quickest first; only drivers with a lap to show
@@ -73,7 +75,7 @@ function Laps({ sessionKey }: { sessionKey: number }) {
   );
   return (
     <>
-      <p>
+      <p className="subtitle">
         {session.data.year} {session.data.country_name} · {session.data.circuit_short_name} · {session.data.session_name}
       </p>
       <div className="transport">
@@ -84,11 +86,12 @@ function Laps({ sessionKey }: { sessionKey: number }) {
         {card(a, lapA, colours.a, byNumber.get(a), winners.filter((w) => w === "a").length)}
         {card(b, lapB, colours.b, byNumber.get(b), winners.filter((w) => w === "b").length)}
         <div className="lap-card">
-          <span className="team">차이</span>
+          <span className="label">차이</span>
           <div className="lap-time">{Math.abs(diff).toFixed(3)}초</div>
           <div className="team">{diff === 0 ? "같음" : `${name(diff > 0 ? a : b)}가 빠름`}</div>
         </div>
       </div>
+      <div className="compare-grid">
       <SpeedChart
         a={{ name: name(a), colour: `#${colours.a}`, lap: lapA }}
         b={{ name: name(b), colour: `#${colours.b}`, lap: lapB }}
@@ -98,6 +101,7 @@ function Laps({ sessionKey }: { sessionKey: number }) {
       {painted.length > 0 && session.data.has_location && lapA.points.every((p) => p[3] != null && p[4] != null) && (
         <SegmentMap lap={lapA} segmentColours={painted} />
       )}
+      </div>
     </>
   );
 }

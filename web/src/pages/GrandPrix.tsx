@@ -22,11 +22,13 @@ export function GrandPrix() {
   const key = sessionKey ? Number(sessionKey) : null;
   return (
     <section>
-      <h1>그랑프리 리뷰</h1>
+      <div className="page-head">
+        <h1>그랑프리 리뷰</h1>
+        {sessions.data && (
+          <SessionPicker sessions={sessions.data} value={key} onChange={(k) => navigate(`/grand-prix/${k}`)} />
+        )}
+      </div>
       {sessions.error && <p role="alert">세션 목록을 불러오지 못했어요 ({sessions.error})</p>}
-      {sessions.data && (
-        <SessionPicker sessions={sessions.data} value={key} onChange={(k) => navigate(`/grand-prix/${k}`)} />
-      )}
       {key !== null && <Review key={key} sessionKey={key} />}
     </section>
   );
@@ -45,20 +47,20 @@ function Review({ sessionKey }: { sessionKey: number }) {
 
   const failed = session.error ?? outline.error ?? replay.error;
   if (failed) return <p role="alert">이 세션을 불러오지 못했어요 ({failed})</p>;
-  if (!session.data || !outline.data) return <p>불러오는 중…</p>;
+  if (!session.data || !outline.data) return <p className="status">불러오는 중…</p>;
   const s = session.data;
   return (
     <>
-      <p>
+      <p className="subtitle">
         {s.year} {s.country_name} · {s.circuit_short_name} · {s.session_name}
       </p>
       {!drawable && <p>이 세션은 위치 좌표나 서킷 선이 없어서 다시 보기를 그릴 수 없어요.</p>}
-      {drawable && !replay.data && <p>다시 보기를 불러오는 중…</p>}
+      {drawable && !replay.data && <p className="status">다시 보기를 불러오는 중…</p>}
       {drawable && replay.data && (
         <>
           <ReplayView session={s} replay={replay.data} outline={outline.data} clock={clock} chosen={chosen} />
-          <div className="transport">
-            <button type="button" onClick={() => clock.setPlaying(!clock.playing)}>
+          <div className="transport replay-controls">
+            <button type="button" className="primary" onClick={() => clock.setPlaying(!clock.playing)}>
               {clock.playing ? "멈춤" : "재생"}
             </button>
             <input

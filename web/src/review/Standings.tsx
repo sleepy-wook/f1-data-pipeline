@@ -14,8 +14,11 @@ type Props = {
 export function Standings({ replay, drivers, time, chosen, onChoose }: Props) {
   const [k] = stepAt(replay, time);
   return (
+    <div className="standings-panel">
     <table className="standings">
-      <caption>순위 (누르면 그 차를 따라가요)</caption>
+      <caption>
+        순위<span className="hint">누르면 그 차를 따라가요</span>
+      </caption>
       <thead>
         <tr>
           <th scope="col">순위</th>
@@ -32,7 +35,14 @@ export function Standings({ replay, drivers, time, chosen, onChoose }: Props) {
             key={row.id}
             className={row.id === chosen ? "chosen" : undefined}
             aria-selected={row.id === chosen}
+            tabIndex={0}
             onClick={() => onChoose(row.id === chosen ? null : row.id)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onChoose(row.id === chosen ? null : row.id);
+              }
+            }}
           >
             <td className="num">{row.position ?? "–"}</td>
             <td>
@@ -45,5 +55,6 @@ export function Standings({ replay, drivers, time, chosen, onChoose }: Props) {
         ))}
       </tbody>
     </table>
+    </div>
   );
 }
