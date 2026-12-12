@@ -14,3 +14,30 @@ h1 { font-size: 20px; }
 .transport { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; max-width: 960px; }
 .transport input[type="range"] { flex: 1 1 220px; }
 .transport .time { font-variant-numeric: tabular-nums; }
+h2 { font-size: 15px; margin: 0 0 6px; }
+.beside { display: grid; grid-template-columns: minmax(260px, 380px) 1fr; gap: 16px; max-width: 960px; margin-top: 14px; }
+@media (max-width: 700px) { .beside { grid-template-columns: 1fr; } }
+.standings { border-collapse: collapse; width: 100%; font-size: 13px; }
+.standings caption { text-align: left; font-weight: 600; font-size: 15px; padding-bottom: 6px; }
+.standings th { text-align: left; font-weight: 500; opacity: 0.7; padding: 2px 6px; }
+.standings td { padding: 2px 6px; border-top: 1px solid #ffffff14; }
+.standings tbody tr { cursor: pointer; }
+.standings tbody tr:hover { background: #ffffff10; }
+.standings tr.chosen { background: #f2c14e33; }
+.standings .num { text-align: right; font-variant-numeric: tabular-nums; }
+.standings .team { opacity: 0.7; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+.race-control ol { list-style: none; margin: 0; padding: 0; max-height: 470px; overflow-y: auto; position: relative; font-size: 13px; }
+.race-control li button { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid #ffffff14; color: inherit; font: inherit; padding: 3px 4px; cursor: pointer; }
+.race-control li button:hover { background: #ffffff10; }
+.race-control li.now button { background: #f2c14e33; }
+.race-control li.later { opacity: 0.45; }
+.race-control .when { flex: 0 0 44px; text-align: right; font-variant-numeric: tabular-nums; opacity: 0.8; }
+.race-control .flag { flex: 0 0 8px; height: 8px; border-radius: 50%; }
+.position-chart { margin: 18px 0 0; max-width: 960px; }
+.position-chart figcaption { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
+.position-chart svg { width: 100%; height: auto; display: block; cursor: pointer; }
+.position-chart .grid { stroke: #ffffff12; }
+.position-chart .axis { fill: #f2f0e6; opacity: 0.65; font-size: 11px; }
+.position-chart .label { fill: #f2f0e6; font-size: 11px; }
+.position-chart .now { stroke: #f2f0e6; stroke-width: 1.5; stroke-dasharray: 3 3; }

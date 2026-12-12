@@ -4,6 +4,10 @@ import type { Session, SessionDetail } from "../api";
 import type { Replay } from "../replay/replay";
 import { ReplayView } from "../replay/ReplayView";
 import { usableOutline, type Point } from "../replay/track";
+import { PositionChart } from "../review/PositionChart";
+import { RaceControl } from "../review/RaceControl";
+import type { LapPosition, Message } from "../review/review";
+import { Standings } from "../review/Standings";
 import { SessionPicker } from "../SessionPicker";
 import { useApi } from "../useApi";
 import { clockText, useClock } from "../useClock";
@@ -33,6 +37,8 @@ function Review({ sessionKey }: { sessionKey: number }) {
   const outline = useApi<Point[]>(`/sessions/${sessionKey}/outline`);
   const drawable = session.data?.has_location && outline.data && usableOutline(outline.data);
   const replay = useApi<Replay>(drawable ? `/sessions/${sessionKey}/replay` : null);
+  const messages = useApi<Message[]>(`/sessions/${sessionKey}/race-control`);
+  const laps = useApi<LapPosition[]>(`/sessions/${sessionKey}/lap-positions`);
   const end = replay.data ? replay.data.t0 + (replay.data.steps - 1) * replay.data.step : 0;
   const clock = useClock(LEAD_IN, end, LEAD_IN);
   const [chosen, setChosen] = useState<string | null>(null);
@@ -89,6 +95,20 @@ function Review({ sessionKey }: { sessionKey: number }) {
               </select>
             </label>
           </div>
+          <div className="beside">
+            <Standings replay={replay.data} drivers={s.drivers} time={clock.time} chosen={chosen} onChoose={setChosen} />
+            {messages.data && <RaceControl messages={messages.data} time={clock.time} onSeek={clock.seek} />}
+          </div>
+          {laps.data && laps.data.length > 0 && (
+            <PositionChart
+              rows={laps.data}
+              drivers={s.drivers}
+              time={clock.time}
+              chosen={chosen}
+              onChoose={setChosen}
+              onSeek={clock.seek}
+            />
+          )}
         </>
       )}
     </>
