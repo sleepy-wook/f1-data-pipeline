@@ -8,7 +8,7 @@ h1 { font-size: 20px; }
 .attribution { margin-top: 24px; font-size: 12px; opacity: 0.75; }
 .attribution a { color: inherit; }
 .replay { margin: 12px 0 4px; }
-.replay .stage { position: relative; max-width: 960px; aspect-ratio: 16 / 9; background: #a9cdee; }
+.replay .stage { position: relative; max-width: 960px; aspect-ratio: 16 / 9; background: #a9cdee; font-family: system-ui, sans-serif; }
 .replay .view { width: 100%; height: 100%; display: block; }
 .replay .map { position: absolute; right: 8px; top: 8px; width: 22%; max-width: 150px; background: #0e1410b0; border-radius: 6px; }
 .replay .who { position: absolute; left: 10px; top: 8px; font-size: 14px; text-shadow: 0 1px 3px #000; }
@@ -72,3 +72,30 @@ h2 { font-size: 15px; margin: 0 0 6px; }
 .season-table { max-width: 960px; margin-top: 8px; }
 .season-table tbody tr { cursor: default; }
 .table-scroll { overflow-x: auto; max-width: 960px; }
+.tabs .look { margin-left: auto; display: flex; gap: 2px; align-items: center; }
+.tabs .look button { font: inherit; font-size: 12px; padding: 4px 8px; background: none; color: inherit; border: 1px solid #ffffff40; cursor: pointer; }
+.tabs .look button[aria-pressed="true"] { background: #f2c14e; color: #15161a; border-color: #f2c14e; }
+
+/* ---------- the pixel look. Every rule starts with [data-look="pixel"] and none names the replay:
+   its canvases are drawn by three.js and look the same in both looks (App.test.tsx checks this). */
+[data-look="pixel"] { font-family: "Cascadia Mono", "D2Coding", Consolas, "Courier New", monospace; }
+[data-look="pixel"] body { background-color: #1a1c2c; color: #f4f4f4;
+  background-image: linear-gradient(#ffffff08 1px, transparent 1px), linear-gradient(90deg, #ffffff08 1px, transparent 1px); background-size: 8px 8px; }
+[data-look="pixel"] h1 { font-size: 22px; letter-spacing: 1px; text-shadow: 3px 3px 0 #000; }
+[data-look="pixel"] h2, [data-look="pixel"] figcaption, [data-look="pixel"] caption { letter-spacing: 0.5px; }
+[data-look="pixel"] .tabs a { border: 2px solid transparent; border-bottom-width: 4px; }
+[data-look="pixel"] .tabs a.active { background: #ffcd75; color: #1a1c2c; border-color: #000; box-shadow: 3px 3px 0 #000; }
+[data-look="pixel"] button, [data-look="pixel"] select { font: inherit; border-radius: 0; border: 2px solid #000; background: #f4f4f4; color: #1a1c2c; box-shadow: 2px 2px 0 #000; padding: 3px 8px; }
+[data-look="pixel"] button:active { transform: translate(2px, 2px); box-shadow: none; }
+[data-look="pixel"] .tabs .look button[aria-pressed="true"] { background: #ffcd75; }
+[data-look="pixel"] .lap-card { border-radius: 0; background: #29366f; border: 2px solid #000; box-shadow: 4px 4px 0 #000; }
+[data-look="pixel"] .swatch { border-radius: 0; outline: 1px solid #000; }
+[data-look="pixel"] .standings td { border-top: 2px dotted #ffffff30; }
+[data-look="pixel"] .standings tr.chosen, [data-look="pixel"] .race-control li.now button { background: #ffcd75; color: #1a1c2c; }
+[data-look="pixel"] .race-control li button { border: 0; box-shadow: none; background: none; color: inherit; border-top: 2px dotted #ffffff30; }
+[data-look="pixel"] .race-control .flag { border-radius: 0; }
+[data-look="pixel"] .points-race .bar { border-radius: 0; height: 12px; border: 2px solid #000; box-shadow: 2px 2px 0 #000; transition: width 0.25s steps(4); }
+[data-look="pixel"] .points-race li { transition: transform 0.25s steps(3); }
+[data-look="pixel"] .position-chart svg, [data-look="pixel"] .speed-chart svg, [data-look="pixel"] .segment-map svg { shape-rendering: crispEdges; background: #29366f55; outline: 2px solid #000; }
+[data-look="pixel"] .attribution { border-top: 2px dotted #ffffff30; padding-top: 8px; }
+select { max-width: 100%; }
