@@ -4,10 +4,11 @@
 //   - a standing grid is two staggered columns, in the order the cars stand in when the race starts. Cars
 //     take that side while they are still rolling into their places (10 s before the start most grids are
 //     not formed yet) and keep it until the start;
-//   - two cars closer than GAP_FAR on the same side: one moves to the other side (the one behind if that
-//     does not put it beside its next neighbour, else the one in front), fully across by GAP_NEAR, and
-//     then keeps that side for at least HOLD steps;
-//   - with nobody near, a car drifts back to the line;
+//   - while racing there are three places across the road: the line, SIDE to its left, SIDE to its right
+//     (two places are not enough: with three cars in a row the middle one has nowhere to go). A car that
+//     is on the same place as one of the two cars in front of it within GAP moves to the nearest place
+//     that neither they nor the car close behind it are on. A car closing fast moves earlier;
+//   - with nobody within GAP for HOLD steps, a car drifts back to the line;
 //   - a car further than OFF_TRACK from the outline is somewhere else (pit lane: 12 m or more away) and is
 //     left where it is: no staging, and the cars on track ignore it;
 //   - the start line is drawn LINE_AHEAD in front of the first car of a standing grid. The outline's first
@@ -18,13 +19,17 @@
 import type { Replay } from "./replay";
 import { ahead, project, type Track } from "./track";
 
-export const GAP_FAR = 200;
-export const GAP_NEAR = 120;
-export const SIDE = 75;
+/** The car as drawn, at its real size (5.6 m by 3.7 m). */
+export const CAR_LENGTH = 56;
+/** Closer than this to the car in front (12 m, centre to centre), a car may not be on the same place. */
+export const GAP = 120;
+/** Wider than the car, so two cars side by side do not touch; the outer edge stays on a 15 m road. */
+export const SIDE = 42;
 const HOLD = 16;
-/** From the centre of the front car to the start line: clear of the car as drawn (about 14 m long). */
-export const LINE_AHEAD = 120;
-const EASE = 0.2;
+const LOOK = 1.5;
+/** From the centre of the front car to the start line: clear of its nose. */
+export const LINE_AHEAD = 50;
+const EASE = 0.5;
 
 /** Further from the outline than this (6 m) a car is not on the track. */
 export const OFF_TRACK = 60;
@@ -52,7 +57,7 @@ function onTrack(track: Track, replay: Replay, k: number, hint?: Record<string, 
 /** Sideways offset (units, + = left of the driving direction) of every car at every step. */
 export function stageSideways(track: Track, replay: Replay, standingGrid: boolean): Record<string, Float32Array> {
   const out: Record<string, Float32Array> = {};
-  const side: Record<string, number> = {};
+  const place: Record<string, number> = {}; // -1 right, 0 on the line, 1 left
   const lat: Record<string, number> = {};
   const since: Record<string, number> = {};
   const hint: Record<string, number | undefined> = {};
@@ -61,8 +66,8 @@ export function stageSideways(track: Track, replay: Replay, standingGrid: boolea
   const gridded = new Set<string>();
   if (standingGrid) {
     onTrack(track, replay, start).forEach(([d], i) => {
-      side[d] = i % 2 ? -1 : 1;
-      lat[d] = side[d]! * SIDE;
+      place[d] = i % 2 ? -1 : 1;
+      lat[d] = place[d]! * SIDE;
       gridded.add(d);
     });
   }
@@ -70,37 +75,41 @@ export function stageSideways(track: Track, replay: Replay, standingGrid: boolea
   for (let k = 0; k < replay.steps; k++) {
     const here = onTrack(track, replay, k, hint);
     const forming = k <= start;
-    for (const [d] of here) {
-      side[d] ??= 1;
+    // the place of the car `o` positions from car i, if the two are within `reach` of each other. The car
+    // behind sees further the faster it is closing (LOOK seconds ahead), or it would reach a slow car
+    // before it has moved aside.
+    const near = (i: number, o: number, reach: number): number | null => {
+      const a = here[Math.min(i, i + o)];
+      const b = here[Math.max(i, i + o)];
+      if (!a || !b) return null;
+      const closing = ((replay.cars[b[0]]!.v[k] ?? 0) - (replay.cars[a[0]]!.v[k] ?? 0)) / 0.36; // units per second
+      return ahead(track, a[1], b[1]) < reach + Math.max(0, closing) * LOOK ? place[here[i + o]![0]]! : null;
+    };
+    here.forEach(([d], i) => {
+      place[d] ??= 0;
       lat[d] ??= 0;
       since[d] = (since[d] ?? HOLD) + 1;
-    }
-    // gap from car i to the car behind it
-    const gapTo = (i: number) => (i < 0 || i >= here.length - 1 ? Infinity : ahead(track, here[i]![1], here[i + 1]![1]));
-    // may car i change side without ending up beside its other neighbour (o = +1 behind it, -1 in front)?
-    const canFlip = (i: number, o: number) => {
-      const me = here[i]![0];
-      const other = here[i + o];
-      if (since[me]! <= HOLD) return false;
-      return !other || gapTo(o > 0 ? i : i - 1) >= GAP_FAR || side[other[0]] === side[me];
-    };
-    for (let i = 1; i < here.length && !forming; i++) {
-      const front = here[i - 1]![0];
-      const d = here[i]![0];
-      if (gapTo(i - 1) >= GAP_FAR || side[front] !== side[d]) continue;
-      const who = canFlip(i, 1) ? d : canFlip(i - 1, -1) ? front : null;
-      if (who) {
-        side[who] = -side[who]!;
-        since[who] = 0;
-      }
-    }
-    here.forEach(([d], i) => {
       if (forming && gridded.has(d)) {
-        lat[d] = side[d]! * SIDE;
+        lat[d] = place[d]! * SIDE;
       } else {
-        const gap = Math.min(gapTo(i - 1), gapTo(i));
-        const close = Math.max(0, Math.min(1, (GAP_FAR - gap) / (GAP_FAR - GAP_NEAR)));
-        lat[d] = lat[d]! + (side[d]! * SIDE * close - lat[d]!) * EASE;
+        if (!forming) {
+          const front = near(i, -1, GAP);
+          const taken = [front, near(i, -2, CAR_LENGTH * 1.5), near(i, 1, GAP)];
+          if (taken.every((l) => l === null)) {
+            if (since[d]! > HOLD) place[d] = 0;
+          } else {
+            since[d] = 0;
+            const now = place[d]!;
+            if (now === front || now === taken[1]) {
+              const nearest = (ls: number[]) => ls.sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+              place[d] =
+                nearest([-1, 0, 1].filter((l) => !taken.includes(l))) ??
+                nearest([-1, 0, 1].filter((l) => l !== front && l !== taken[1])) ??
+                nearest([-1, 0, 1].filter((l) => l !== front))!;
+            }
+          }
+        }
+        lat[d] = lat[d]! + (place[d]! * SIDE - lat[d]!) * EASE;
       }
       out[d]![k] = lat[d]!;
     });

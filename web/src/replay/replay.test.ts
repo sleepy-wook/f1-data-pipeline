@@ -1,5 +1,5 @@
 import { followed, leader, poseAt, stepAt, turn, type Car, type Replay } from "./replay";
-import { GAP_NEAR, LINE_AHEAD, SIDE, shifted, stageSideways, startLine } from "./staging";
+import { CAR_LENGTH, LINE_AHEAD, SIDE, shifted, stageSideways, startLine } from "./staging";
 import { makeTrack, pointAt, project, usableOutline, type Point } from "./track";
 
 /** A 4 km square lap, a point every 10 m, driven counter-clockwise from the origin along +x. */
@@ -80,12 +80,20 @@ test("a car with nobody near drifts back to the line; one that catches another m
   const steps = 200;
   const lone = car(Array(steps).fill(9000), 1);
   const slow = car(Array(steps).fill(2000), 2);
-  // starts 60 m behind the slow car and closes to less than GAP_NEAR
-  const fast = car(Array.from({ length: steps }, (_, k) => Math.min(2000 - 600 + k * 10, 2000 - GAP_NEAR / 2)), 3);
+  // starts 60 m behind the slow car and closes to half a car length
+  const fast = car(Array.from({ length: steps }, (_, k) => Math.min(2000 - 600 + k * 10, 2000 - CAR_LENGTH / 2)), 3);
   const lat = stageSideways(track, { t0: 0, step: 0.25, steps, cars: { "1": lone, "2": slow, "3": fast } }, false);
   expect(Math.abs(lat["1"]![steps - 1]!)).toBeLessThan(1);
   expect(Math.abs(lat["2"]![0]!)).toBeLessThan(1);
-  expect(Math.abs(lat["2"]![steps - 1]! - lat["3"]![steps - 1]!)).toBeGreaterThan(SIDE * 1.5);
+  expect(Math.abs(lat["2"]![steps - 1]! - lat["3"]![steps - 1]!)).toBeGreaterThan(SIDE * 0.95);
+});
+
+test("three cars in a row closer than a car length each take a different place", () => {
+  const steps = 60;
+  const cars = Object.fromEntries([1, 2, 3].map((n) => [String(n), car(Array(steps).fill(3000 - n * 25), n)]));
+  const lat = stageSideways(track, { t0: 0, step: 0.25, steps, cars }, false);
+  const end = ["1", "2", "3"].map((n) => Math.round(lat[n]![steps - 1]! / SIDE));
+  expect([...end].sort()).toEqual([-1, 0, 1]);
 });
 
 test("an outline with a jump in it is not usable", () => {
