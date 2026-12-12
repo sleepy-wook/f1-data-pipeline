@@ -1,3 +1,4 @@
+import { lastName } from "../DriverName";
 import { useMemo, useState } from "react";
 import type { Driver } from "../api";
 import { lapAt, lapEnds, secondsAtLap, type LapPosition } from "./review";
@@ -14,7 +15,7 @@ type Props = {
 const W = 960;
 const ROW = 17;
 const LEFT = 44;
-const RIGHT = 50;
+const RIGHT = 92;
 const TOP = 10;
 const BOTTOM = 26;
 
@@ -41,7 +42,7 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
     const out = new Map<string, { colour: string; dashed: boolean; name: string }>();
     for (const d of drivers) {
       const colour = `#${d.team_colour ?? "888888"}`;
-      out.set(String(d.driver_number), { colour, dashed: seen.has(d.team_name), name: d.name_acronym });
+      out.set(String(d.driver_number), { colour, dashed: seen.has(d.team_name), name: lastName(d.full_name, d.name_acronym) });
       seen.add(d.team_name);
     }
     return out;
@@ -54,11 +55,21 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
   const every = laps > 40 ? 10 : 5;
   const now = lapAt(ends, time);
 
+  // names sit at the end of each line; two that end on the same lap and place are moved apart
+  const labelY = new Map<string, number>();
+  const taken = new Map<number, number>();
+  for (const [id, points] of [...lines].sort((a, b) => a[1].at(-1)!.position! - b[1].at(-1)!.position!)) {
+    const last = points.at(-1)!;
+    const at = Math.max(y(last.position!) + 4, (taken.get(last.lap_number) ?? -Infinity) + 12);
+    taken.set(last.lap_number, at);
+    labelY.set(id, at);
+  }
   return (
     <figure className="position-chart">
       <figcaption className="title">
         랩별 순위<span className="hint">선을 누르면 그 차를 따라가고, 빈 곳을 누르면 그 랩으로 가요</span>
       </figcaption>
+      <div className="chart-scroll">
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -83,6 +94,7 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
           </text>
         ))}
         {lines.map(([id, points]) => {
+          const labelAt = labelY.get(id)!;
           const s = style.get(id) ?? { colour: "#888888", dashed: false, name: id };
           const last = points[points.length - 1]!;
           const dim = lit !== null && lit !== id;
@@ -116,7 +128,7 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
                 points={points.map((p) => `${x(p.lap_number).toFixed(1)},${y(p.position!)}`).join(" ")}
               />
               <circle cx={x(last.lap_number)} cy={y(last.position!)} r={3.5} fill={s.colour} />
-              <text className="label" x={x(last.lap_number) + 8} y={y(last.position!) + 4}>
+              <text className="label" x={x(last.lap_number) + 8} y={labelAt}>
                 {s.name}
               </text>
             </g>
@@ -124,6 +136,7 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
         })}
         <line className="now" x1={x(now)} x2={x(now)} y1={TOP - 6} y2={H - BOTTOM + 8} />
       </svg>
+      </div>
     </figure>
   );
 }

@@ -49,12 +49,25 @@ def rows(sql: str, params: list | None = None) -> list[dict]:
         return [dict(zip(names, r)) for r in cur.fetchall()]
 
 
+def meetings() -> str:
+    """A FROM expression for the race weekends: their name and OpenF1's addresses of a flag and a circuit picture.
+
+    Read from the collected JSON (bronze), because silver has no meetings table yet; nothing when none is collected.
+    """
+    folder = data_root() / "bronze" / "meetings"
+    if not any(folder.glob("*.json")):
+        return "(SELECT NULL::INTEGER AS meeting_key, NULL AS meeting_name, NULL AS country_flag, NULL AS circuit_image WHERE false)"
+    files = (folder / "*.json").as_posix()
+    return f"(SELECT DISTINCT meeting_key, meeting_name, country_flag, circuit_image FROM read_json_auto('{files}', union_by_name = true))"
+
+
 SESSIONS_SQL = """
     SELECT g.session_key, s.year, s.location, s.country_name, s.circuit_short_name,
            s.session_name, s.session_type, g.start_time, g.end_time,
            g.is_rolling_start, g.has_location,
-           g.session_key IN (SELECT session_key FROM {outline}) AS has_outline
-    FROM {gold} g JOIN {silver} s USING (session_key)
+           g.session_key IN (SELECT session_key FROM {outline}) AS has_outline,
+           m.meeting_name, m.country_flag, m.circuit_image
+    FROM {gold} g JOIN {silver} s USING (session_key) LEFT JOIN {meetings} m USING (meeting_key)
 """
 
 
@@ -63,6 +76,7 @@ def sessions_sql() -> str:
         gold=table("gold", "sessions"),
         silver=table("silver", "sessions"),
         outline=table("gold", "track_outline"),
+        meetings=meetings(),
     )
 
 
@@ -89,7 +103,7 @@ def get_session(session_key: int) -> dict:
     """One session with its drivers (name, team, team colour)."""
     out = session(session_key)
     out["drivers"] = rows(
-        f"""SELECT driver_number, name_acronym, full_name, team_name, team_colour
+        f"""SELECT driver_number, name_acronym, full_name, team_name, team_colour, headshot_url
             FROM {table("silver", "drivers")} WHERE session_key = ? ORDER BY driver_number""",
         [session_key],
     )
@@ -229,11 +243,21 @@ def seasons() -> list[int]:
     return [r["year"] for r in found]
 
 
+def season_names() -> str:
+    """Each driver's full name and photo address in a year: silver's latest of that year (takes the year)."""
+    return f"""SELECT d.driver_number, max_by(d.full_name, d.session_key) AS full_name,
+                      max_by(d.headshot_url, d.session_key) FILTER (WHERE d.headshot_url IS NOT NULL) AS headshot_url
+               FROM {table("silver", "drivers")} d JOIN {table("silver", "sessions")} s USING (session_key)
+               WHERE s.year = ? GROUP BY d.driver_number"""
+
+
 @app.get("/api/seasons/{year}/summary")
 def season_summary(year: int) -> list[dict]:
     found = rows(
-        f"SELECT * EXCLUDE (year) FROM {table('gold', 'season_summary')} WHERE year = ? ORDER BY standing",
-        [year],
+        f"""SELECT g.* EXCLUDE (year), n.full_name, n.headshot_url
+            FROM {table("gold", "season_summary")} g LEFT JOIN ({season_names()}) n USING (driver_number)
+            WHERE g.year = ? ORDER BY g.standing""",
+        [year, year],
     )
     if not found:
         raise HTTPException(404, f"no season {year} in gold")
@@ -244,10 +268,11 @@ def season_summary(year: int) -> list[dict]:
 def season_points(year: int) -> list[dict]:
     """One row per driver and race or sprint, in event order, with the running total."""
     found = rows(
-        f"""SELECT event_order, session_key, location, session_name, driver_number, name_acronym,
-                   team_name, team_colour, position, points, total_points
-            FROM {table("gold", "season_points")} WHERE year = ? ORDER BY event_order, driver_number""",
-        [year],
+        f"""SELECT g.event_order, g.session_key, g.location, g.session_name, g.driver_number, g.name_acronym,
+                   n.full_name, g.team_name, g.team_colour, g.position, g.points, g.total_points
+            FROM {table("gold", "season_points")} g LEFT JOIN ({season_names()}) n USING (driver_number)
+            WHERE g.year = ? ORDER BY g.event_order, g.driver_number""",
+        [year, year],
     )
     if not found:
         raise HTTPException(404, f"no season {year} in gold")

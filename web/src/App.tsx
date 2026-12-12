@@ -10,7 +10,7 @@ export function App() {
       <header className="topbar">
         <div className="topbar-in">
           <span className="brand">
-            <i>F1</i> 대시보드
+            F1 Review<i>비공식</i>
           </span>
           <nav className="tabs" aria-label="화면">
             <NavLink to="/grand-prix">그랑프리 리뷰</NavLink>

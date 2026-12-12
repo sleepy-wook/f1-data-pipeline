@@ -30,13 +30,18 @@ def client(tmp_path, monkeypatch):
         silver / "sessions",
         "SELECT 7 AS session_key, 2026 AS year, 'Yas Marina' AS location,"
         " 'United Arab Emirates' AS country_name, 'Yas Marina Circuit' AS circuit_short_name,"
-        " 'Race' AS session_name, 'Race' AS session_type",
+        " 'Race' AS session_name, 'Race' AS session_type, 70 AS meeting_key",
+    )
+    (tmp_path / "bronze" / "meetings").mkdir(parents=True)
+    (tmp_path / "bronze" / "meetings" / "meeting_70.json").write_text(
+        '[{"meeting_key": 70, "meeting_name": "Abu Dhabi Grand Prix",'
+        ' "country_flag": "https://img/flag.png", "circuit_image": "https://img/track.png"}]'
     )
     write(
         silver / "drivers",
-        "SELECT 7 AS session_key, * FROM (VALUES (1, 'NOR', 'Lando NORRIS', 'McLaren', 'F47600'),"
-        " (16, 'LEC', 'Charles LECLERC', 'Ferrari', 'ED1131'))"
-        " t(driver_number, name_acronym, full_name, team_name, team_colour)",
+        "SELECT 7 AS session_key, * FROM (VALUES (1, 'NOR', 'Lando NORRIS', 'McLaren', 'F47600', 'https://img/nor.png'),"
+        " (16, 'LEC', 'Charles LECLERC', 'Ferrari', 'ED1131', NULL))"
+        " t(driver_number, name_acronym, full_name, team_name, team_colour, headshot_url)",
     )
     replay = " UNION ALL ".join(
         f"SELECT {ts(s)} AS t, {d} AS driver_number, {x}::DOUBLE AS x, 5.0::DOUBLE AS y, 100.0::DOUBLE AS speed,"
@@ -107,6 +112,22 @@ def test_sessions_carry_names_from_silver_and_whether_there_is_an_outline(client
     ] == ["NOR", "LEC"]
 
 
+def test_pictures_come_as_addresses_with_the_weekend_name_and_none_where_unknown(
+    client,
+):
+    one = client.get("/api/sessions/7").json()
+    assert (one["meeting_name"], one["country_flag"], one["circuit_image"]) == (
+        "Abu Dhabi Grand Prix",
+        "https://img/flag.png",
+        "https://img/track.png",
+    )
+    assert [d["headshot_url"] for d in one["drivers"]] == ["https://img/nor.png", None]
+    assert (
+        client.get("/api/seasons/2026/summary").json()[0]["headshot_url"]
+        == "https://img/nor.png"
+    )
+
+
 def test_replay_puts_every_car_on_one_clock_with_null_where_a_car_has_no_row(client):
     replay = client.get("/api/sessions/7/replay").json()
     assert (replay["t0"], replay["step"], replay["steps"]) == (-0.5, 0.25, 3)
@@ -156,8 +177,13 @@ def test_fastest_laps_can_be_narrowed_to_the_drivers_being_compared(client):
 
 def test_season_addresses(client):
     assert client.get("/api/seasons").json() == [2026]
-    assert client.get("/api/seasons/2026/summary").json()[0]["wins"] == 1
-    assert client.get("/api/seasons/2026/points").json()[0]["total_points"] == 25.0
+    summary = client.get("/api/seasons/2026/summary").json()[0]
+    assert (summary["wins"], summary["full_name"]) == (
+        1,
+        "Lando NORRIS",
+    )  # the name comes from silver
+    points = client.get("/api/seasons/2026/points").json()[0]
+    assert (points["total_points"], points["full_name"]) == (25.0, "Lando NORRIS")
 
 
 def test_the_built_dashboard_is_served_beside_the_api(client, tmp_path):

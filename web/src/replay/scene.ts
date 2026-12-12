@@ -3,9 +3,12 @@
 // width, the kerbs, gravel, walls, grandstands and trees are placed by rule around the outline, the
 // circuit is flat (no height in silver), and there is no pit lane.
 // The car is one received model (web copy made by assets_src/car/web_model.py on the PC: nose to +X,
-// 1 long, standing on 0), its red body repainted per team.
+// 1 long, standing on 0), its red body repainted per team. The model's wheels are part of its one skin and
+// cannot turn, so they are cut away here and wheels made in code take their place: those roll with the
+// distance covered and the front pair steers with the bend of the path.
 
 import * as THREE from "three";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import carUrl from "./car.glb?url";
 import { pointAt, project, type Track } from "./track";
@@ -24,6 +27,14 @@ const VERGE = 5; // grass between the road and the wall
 const TRAP = 14; // gravel added beyond the verge in corners
 const STEP = 20; // a point of the drawn circuit every 2 m
 const GREY = "888888";
+// The model's wheels, measured on the web copy (car 1 long): centre along and up, radius, and how far from
+// the middle the inner and outer faces are.
+const WHEELS = [
+  { x: 0.2435, y: 0.106, r: 0.104, in: 0.16, out: 0.3, front: true },
+  { x: -0.308, y: 0.131, r: 0.127, in: 0.14, out: 0.334, front: false },
+];
+const WHEELBASE = (WHEELS[0]!.x - WHEELS[1]!.x) * CAR;
+const MAX_TURN = 0.5; // radians a wheel is drawn turning per frame: under half the gap between its marks
 
 const at3 = (x: number, y: number, h = 0) => new THREE.Vector3(x / 10, h, -y / 10);
 const colour = (hex: number) => new THREE.Color(hex);
@@ -67,7 +78,7 @@ function densify(track: Track) {
   return { n, at, corner, trap, edge };
 }
 
-function speckled(base: string, dots: number): THREE.CanvasTexture {
+function speckled(base: string, dots: number, strength = 0.5): THREE.CanvasTexture {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const g = c.getContext("2d")!;
@@ -76,7 +87,7 @@ function speckled(base: string, dots: number): THREE.CanvasTexture {
   const rnd = random(7);
   for (let i = 0; i < dots; i++) {
     const v = Math.floor(rnd() * 70);
-    g.fillStyle = `rgba(${v},${v},${v},0.5)`;
+    g.fillStyle = `rgba(${v},${v},${v},${strength})`;
     g.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 2, 1 + rnd() * 2);
   }
   const t = new THREE.CanvasTexture(c);
@@ -84,6 +95,76 @@ function speckled(base: string, dots: number): THREE.CanvasTexture {
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
   return t;
+}
+
+/** The model without the triangles of its four wheels. */
+function withoutWheels(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const g = source.index ? source.toNonIndexed() : source.clone();
+  const pos = g.getAttribute("position");
+  const keep: number[] = [];
+  for (let i = 0; i < pos.count; i += 3) {
+    const x = (pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2)) / 3;
+    const y = (pos.getY(i) + pos.getY(i + 1) + pos.getY(i + 2)) / 3;
+    const z = Math.abs(pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+    if (!WHEELS.some((w) => z > w.in - 0.012 && Math.hypot(x - w.x, y - w.y) < w.r * 1.07)) keep.push(i, i + 1, i + 2);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const name of Object.keys(g.attributes)) {
+    const from = g.getAttribute(name);
+    const data = new Float32Array(keep.length * from.itemSize);
+    keep.forEach((v, k) => {
+      for (let c = 0; c < from.itemSize; c++) data[k * from.itemSize + c] = from.getComponent(v, c);
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(data, from.itemSize));
+  }
+  return out;
+}
+
+function canvasTexture(w: number, h: number, paint: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  paint(c.getContext("2d")!);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
+// A wheel's outline from its axle outwards and across to the other side: [radius, across], both for a wheel
+// of radius 1 and width 1. Between points: hub, spokes, rim lip, tyre wall, two of shoulder, tread, and back.
+const WHEEL_OUTLINE: [number, number][] = [
+  [0, -0.5], [0.14, -0.5], [0.6, -0.5], [0.66, -0.5], [0.9, -0.5], [0.97, -0.44], [1, -0.34],
+  [1, 0.34], [0.97, 0.44], [0.9, 0.5], [0.66, 0.5], [0.6, 0.5], [0.14, 0.5], [0, 0.5],
+];
+
+/** A wheel with rounded shoulders, and its paint: five spokes, a compound stripe on the wall, six faint bars on the tread. */
+function wheelParts(): { shape: THREE.BufferGeometry; look: THREE.Material } {
+  const shape = new THREE.LatheGeometry(WHEEL_OUTLINE.map(([r, y]) => new THREE.Vector2(r, y)), 32);
+  const bands = WHEEL_OUTLINE.length - 1;
+  const W = 480;
+  const B = 16; // px of texture per band; the texture's rows follow the outline, its columns go round the wheel
+  const map = canvasTexture(W, bands * B, (g) => {
+    const band = (k: number, fill: string) => {
+      g.fillStyle = fill;
+      for (const row of [k, bands - 1 - k]) g.fillRect(0, row * B, W, B);
+    };
+    const marks = (k: number, fill: string, count: number, share: number, inset = 0) => {
+      g.fillStyle = fill;
+      for (const row of [k, bands - 1 - k]) for (let i = 0; i < count; i++) g.fillRect((i * W) / count, row * B + inset, (W / count) * share, B - 2 * inset);
+    };
+    band(0, "#d8dbe0");
+    band(1, "#26292e");
+    marks(1, "#aab0ba", 5, 0.24);
+    band(2, "#aab0ba");
+    band(3, "#17181b");
+    marks(3, "#f2c230", 2, 0.3, 5);
+    band(4, "#17181b");
+    band(5, "#17181b");
+    band(6, "#1b1c1f");
+    marks(6, "#40434a", 6, 0.16);
+  });
+  return { shape, look: new THREE.MeshStandardMaterial({ map, roughness: 0.8 }) };
 }
 
 /** The received texture with its red body in the team's colour and its blue wings in a darker shade of it. */
@@ -137,16 +218,29 @@ export async function makeScene(
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   const scene = new THREE.Scene();
-  scene.background = colour(0xa9cdee);
-  scene.fog = new THREE.Fog(0xb9d6ee, 350, 2200);
+  scene.background = canvasTexture(4, 256, (g) => {
+    const sky = g.createLinearGradient(0, 0, 0, 256);
+    sky.addColorStop(0, "#5f9bd8");
+    sky.addColorStop(0.55, "#a9cdee");
+    sky.addColorStop(1, "#dbe9f4");
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 4, 256);
+  });
+  scene.fog = new THREE.Fog(0xcfe2f1, 300, 2200);
+  // something for the paint to reflect, so the cars are not flat-coloured
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.3;
+  pmrem.dispose();
   const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.5, 4000);
   scene.add(new THREE.HemisphereLight(0xdcecff, 0x54683f, 1.25));
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
-  Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, near: 1, far: 400 });
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.05;
+  // a small box around the followed car keeps its shadow sharp and under the wheels
+  Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 400 });
+  sun.shadow.bias = -0.0002;
+  sun.shadow.normalBias = 0.02;
   scene.add(sun, sun.target);
 
   const { n, at, corner, trap, edge } = densify(track);
@@ -171,27 +265,34 @@ export async function makeScene(
     return [p.x / 10 + p.nx * off, h, -(p.y / 10 + p.ny * off)];
   };
   /** A strip between two sideways offsets (metres, + = left). `paint(i)` null leaves that piece out. */
-  const strip = (a: Offset, b: Offset, order: number, paint: (i: number) => THREE.Color | null) => {
+  const strip = (a: Offset, b: Offset, order: number, paint: (i: number) => THREE.Color | null, map?: THREE.Texture) => {
     const pos: number[] = [];
     const col: number[] = [];
+    const uv: number[] = [];
     for (let i = 0; i < n; i++) {
       const c = paint(i);
       if (!c) continue;
       const quad = [corner3(i, value(a, i), 0), corner3(i, value(b, i), 0), corner3(i + 1, value(b, i + 1), 0), corner3(i + 1, value(a, i + 1), 0)];
+      // the texture runs along the road: across by the sideways offset, along by the distance, 4 m a tile
+      const along = (i * STEP) / 40;
+      const tile = [[value(a, i) / 4, along], [value(b, i) / 4, along], [value(b, i + 1) / 4, along + STEP / 40], [value(a, i + 1) / 4, along + STEP / 40]];
       for (const k of [0, 1, 2, 0, 2, 3]) {
         pos.push(...quad[k]!);
         col.push(c.r, c.g, c.b);
+        uv.push(...tile[k]!);
       }
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.computeVertexNormals();
     // later strips lie on earlier ones at the same height: the offset keeps them from flickering
     const m = new THREE.Mesh(
       g,
       new THREE.MeshStandardMaterial({
         vertexColors: true,
+        map: map ?? null,
         roughness: 0.92,
         side: THREE.DoubleSide,
         polygonOffset: true,
@@ -207,14 +308,15 @@ export async function makeScene(
   const verge = colour(0x6ea35c);
   const white = colour(0xf1efe6);
   const red = colour(0xd3352d);
-  const tarmac = colour(0x3d4046);
+  const tarmac = colour(0xffffff); // the asphalt texture carries the colour
+  const asphalt = speckled("#3f4248", 7000, 0.2);
   const kerb = (i: number) => (corner[i] ? (i % 2 ? red : white) : null);
   strip((i) => -edge(i), edge, 1, (i) => (trap[i]! > 0.2 ? sand : null));
   strip(-(H + VERGE), H + VERGE, 2, () => verge);
   strip(-(H + 0.3), H + 0.3, 3, () => white);
   strip(H, H + 1.5, 4, kerb);
   strip(-(H + 1.5), -H, 4, kerb);
-  strip(-H, H, 5, () => tarmac);
+  strip(-H, H, 5, () => tarmac, asphalt);
 
   // walls behind the run-off, left out where they would cross another part of the track
   for (const side of [1, -1]) {
@@ -342,18 +444,61 @@ export async function makeScene(
   const gltf = await new GLTFLoader().loadAsync(carUrl);
   const source = gltf.scene.getObjectByProperty("isMesh", true) as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
   const image = source.material.map!.image as CanvasImageSource & { width: number; height: number };
+  const body = withoutWheels(source.geometry);
+  const wheel = wheelParts();
+  // a soft dark patch under each car: the sun's shadow alone leaves a car looking as if it hovers
+  const patch = new THREE.MeshBasicMaterial({
+    map: canvasTexture(64, 64, (g) => {
+      const fade = g.createRadialGradient(32, 32, 4, 32, 32, 32);
+      fade.addColorStop(0, "rgba(0,0,0,0.62)");
+      fade.addColorStop(0.6, "rgba(0,0,0,0.38)");
+      fade.addColorStop(1, "rgba(0,0,0,0)");
+      g.fillStyle = fade;
+      g.fillRect(0, 0, 64, 64);
+    }),
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -8,
+    polygonOffsetUnits: -16,
+  });
+  const patchShape = new THREE.PlaneGeometry(CAR * 1.12, CAR * 0.78);
   const paints: Record<string, THREE.MeshStandardMaterial> = {};
-  const holders: Record<string, THREE.Group> = {};
+  type Rig = { holder: THREE.Group; spin: THREE.Group[]; steer: THREE.Group[]; rolled: number; turned: number; last: THREE.Vector3 | null; heading: number };
+  const rigs: Record<string, Rig> = {};
   for (const [id, hex] of Object.entries(colours)) {
-    paints[hex] ??= new THREE.MeshStandardMaterial({ map: painted(image, hex), roughness: 0.45, metalness: 0.15 });
-    const mesh = new THREE.Mesh(source.geometry, paints[hex]);
+    paints[hex] ??= new THREE.MeshStandardMaterial({ map: painted(image, hex), roughness: 0.38, metalness: 0.25 });
+    const mesh = new THREE.Mesh(body, paints[hex]);
     mesh.scale.setScalar(CAR);
     mesh.castShadow = mesh.receiveShadow = true;
     const holder = new THREE.Group();
     holder.add(mesh);
+    const under = new THREE.Mesh(patchShape, patch);
+    under.rotation.x = -Math.PI / 2;
+    under.position.set(-0.03 * CAR, 0.02, 0);
+    under.renderOrder = 7;
+    holder.add(under);
+    const rig: Rig = { holder, spin: [], steer: [], rolled: 0, turned: 0, last: null, heading: 0 };
+    for (const w of WHEELS) {
+      for (const side of [1, -1]) {
+        const tyre = new THREE.Mesh(wheel.shape, wheel.look);
+        const width = (w.out - w.in + 0.01) * CAR;
+        tyre.scale.set(w.r * CAR, width, w.r * CAR);
+        tyre.rotation.x = Math.PI / 2; // the wheel's axle lies across the car
+        tyre.castShadow = tyre.receiveShadow = true;
+        const spin = new THREE.Group();
+        spin.add(tyre);
+        const steer = new THREE.Group();
+        steer.position.set(w.x * CAR, w.r * CAR, side * ((w.in + w.out) / 2) * CAR);
+        steer.add(spin);
+        holder.add(steer);
+        rig.spin.push(spin);
+        if (w.front) rig.steer.push(steer);
+      }
+    }
     holder.visible = false;
     scene.add(holder);
-    holders[id] = holder;
+    rigs[id] = rig;
   }
 
   // ---------- cameras
@@ -365,13 +510,32 @@ export async function makeScene(
 
   return {
     draw(cars, follow, view) {
-      for (const holder of Object.values(holders)) holder.visible = false;
+      for (const rig of Object.values(rigs)) rig.holder.visible = false;
       for (const car of cars) {
-        const holder = holders[car.id];
-        if (!holder) continue;
+        const rig = rigs[car.id];
+        if (!rig) continue;
+        const { holder } = rig;
+        const heading = (car.heading * Math.PI) / 180;
+        const now = at3(car.x, car.y);
+        // wheels: rolled by the distance since the last frame, steered by how much the path bent over it.
+        // A jump (a seek) moves nothing; fast cars are drawn turning at most MAX_TURN a frame, which still
+        // reads as forwards.
+        const moved = rig.last ? rig.last.distanceTo(now) : 0;
+        if (moved > 0.01 && moved < 40) {
+          const bend = Math.atan2(Math.sin(heading - rig.heading), Math.cos(heading - rig.heading)) / moved;
+          const lock = THREE.MathUtils.clamp(Math.atan(WHEELBASE * bend) * 2.2, -0.45, 0.45); // drawn 2.2 times the real lock
+          rig.turned += (lock - rig.turned) * 0.18;
+          rig.spin.forEach((spin, k) => {
+            const radius = WHEELS[k >> 1]!.r * CAR;
+            spin.rotation.z -= Math.min(moved / radius, MAX_TURN);
+          });
+          for (const steer of rig.steer) steer.rotation.y = rig.turned;
+        }
+        rig.last = (rig.last ?? new THREE.Vector3()).copy(now);
+        rig.heading = heading;
         holder.visible = true;
-        holder.position.copy(at3(car.x, car.y));
-        holder.rotation.y = (car.heading * Math.PI) / 180;
+        holder.position.copy(now);
+        holder.rotation.y = heading;
       }
       const me = cars.find((c) => c.id === follow) ?? cars[0];
       if (me) {
@@ -393,12 +557,13 @@ export async function makeScene(
             const s = project(track, me.x, me.y).s + 900;
             const i = Math.floor((((s % track.lap) + track.lap) % track.lap) / STEP) % n;
             const d = at(i);
-            const off = (edge(i) + 4) * (Math.floor(i / 300) % 2 ? 1 : -1);
-            post = at3(d.x + d.nx * off * 10, d.y + d.ny * off * 10, 5.5);
+            // on the verge in front of the wall, at a camera operator's height
+            const off = (H + 3) * (Math.floor(i / 300) % 2 ? 1 : -1);
+            post = at3(d.x + d.nx * off * 10, d.y + d.ny * off * 10, 2.4);
           }
           want.copy(post);
           look.copy(p).setY(0.8);
-          camera.fov = THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan(14 / post.distanceTo(p))), 9, 46);
+          camera.fov = THREE.MathUtils.clamp(2 * THREE.MathUtils.radToDeg(Math.atan(8 / post.distanceTo(p))), 5, 42);
         }
         // glide when the target changes a little; jump on a seek, a new view, or a fixed camera
         if (settled !== view || view === "tv" || eye.distanceTo(want) > 150) eye.copy(want);
@@ -427,6 +592,8 @@ export async function makeScene(
         mesh.material.map?.dispose();
         mesh.material.dispose();
       });
+      scene.environment?.dispose();
+      (scene.background as THREE.Texture).dispose();
       renderer.dispose();
     },
   };

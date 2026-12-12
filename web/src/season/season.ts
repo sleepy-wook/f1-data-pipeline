@@ -1,4 +1,5 @@
 // The season screen's arithmetic: who has how many points after each race or sprint.
+import { lastName } from "../DriverName";
 
 /** One driver in one race or sprint, as /api/seasons/{year}/points sends it. */
 export type PointsRow = {
@@ -8,6 +9,8 @@ export type PointsRow = {
   session_name: string;
   driver_number: number;
   name_acronym: string;
+  /** From silver; missing when silver has no driver row for that session. */
+  full_name?: string | null;
   team_name: string | null;
   team_colour: string | null;
   position: number | null;
@@ -20,6 +23,8 @@ export type SummaryRow = {
   standing: number;
   driver_number: number;
   name_acronym: string;
+  full_name?: string | null;
+  headshot_url?: string | null;
   team_name: string | null;
   team_colour: string | null;
   points: number;
@@ -59,11 +64,11 @@ export function standingsAfter(rows: PointsRow[], done: number): Bar[] {
   for (const r of rows) {
     const i = index.get(r.event_order)!;
     const share = Math.max(0, Math.min(1, done - i));
-    const bar = bars.get(r.driver_number) ?? { driver: r.driver_number, name: r.name_acronym, team: r.team_name, colour: r.team_colour ?? GREY, points: 0, rank: 0, latest: -1 };
+    const bar = bars.get(r.driver_number) ?? { driver: r.driver_number, name: lastName(r.full_name, r.name_acronym), team: r.team_name, colour: r.team_colour ?? GREY, points: 0, rank: 0, latest: -1 };
     bar.points += r.points * share;
     if (i > bar.latest && (share > 0 || bar.latest < 0)) {
       bar.latest = share > 0 ? i : -1;
-      bar.name = r.name_acronym;
+      bar.name = lastName(r.full_name, r.name_acronym);
       bar.team = r.team_name;
       bar.colour = r.team_colour ?? GREY;
     }

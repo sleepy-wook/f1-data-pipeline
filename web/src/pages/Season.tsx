@@ -1,7 +1,7 @@
 import { useNavigate, useParams } from "react-router-dom";
 import { PointsRace } from "../season/PointsRace";
 import type { PointsRow, SummaryRow } from "../season/season";
-import { SummaryCards } from "../season/SummaryCards";
+import { SeasonTable, SummaryCards } from "../season/SummaryCards";
 import { useApi } from "../useApi";
 
 export function Season() {
@@ -11,22 +11,18 @@ export function Season() {
   const year = params.year ? Number(params.year) : (seasons.data?.[0] ?? null);
   return (
     <section>
-      <div className="page-head">
-      <h1>시즌</h1>
+      {seasons.error && <p role="alert">시즌 목록을 불러오지 못했어요 ({seasons.error})</p>}
       {seasons.data && (
-        <label>
-          시즌{" "}
-          <select value={year ?? ""} onChange={(e) => navigate(`/season/${e.target.value}`)}>
+        <div className="picker">
+          <select aria-label="시즌" className="year" value={year ?? ""} onChange={(event) => navigate(`/season/${event.target.value}`)}>
             {seasons.data.map((y) => (
               <option key={y} value={y}>
                 {y}
               </option>
             ))}
           </select>
-        </label>
+        </div>
       )}
-      </div>
-      {seasons.error && <p role="alert">시즌 목록을 불러오지 못했어요 ({seasons.error})</p>}
       {year !== null && <Year key={year} year={year} />}
     </section>
   );
@@ -40,9 +36,14 @@ function Year({ year }: { year: number }) {
   if (!points.data || !summary.data) return <p className="status">불러오는 중…</p>;
   return (
     <>
+      <header className="event">
+        <p className="kicker">드라이버 챔피언십</p>
+        <h1>{year} 시즌</h1>
+        <p className="subtitle">수집한 경주와 스프린트 결과로 계산한 값이에요. 공식 기록과 다를 수 있어요.</p>
+      </header>
+      <SummaryCards summary={summary.data} year={year} />
       <PointsRace rows={points.data} />
-      <SummaryCards summary={summary.data} />
-      <p className="footnote">수집한 경주와 스프린트 결과로 계산한 값이에요. 공식 기록과 다를 수 있어요.</p>
+      <SeasonTable summary={summary.data} year={year} />
     </>
   );
 }

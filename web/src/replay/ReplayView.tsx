@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionDetail } from "../api";
 import type { Clock } from "../useClock";
+import { lastName } from "../DriverName";
+import { Seg } from "../Seg";
 import { followed, poseAt, stepAt, type Replay } from "./replay";
 import type { CarNow, Scene, View } from "./scene";
 import { stageSideways, startLine } from "./staging";
@@ -17,9 +19,9 @@ type Props = {
 
 const GREY = "888888";
 const VIEWS: [View, string][] = [
-  ["chase", "뒤에서 쫓아가기"],
-  ["high", "높이서"],
-  ["tv", "트랙 옆 중계"],
+  ["chase", "추격"],
+  ["high", "위에서"],
+  ["tv", "중계"],
 ];
 
 export function ReplayView({ session, replay, outline, clock, chosen }: Props) {
@@ -36,7 +38,7 @@ export function ReplayView({ session, replay, outline, clock, chosen }: Props) {
     return Object.fromEntries(Object.keys(replay.cars).map((id) => [id, team[id] ?? GREY]));
   }, [session.drivers, replay]);
   const names = useMemo(
-    () => Object.fromEntries(session.drivers.map((d) => [String(d.driver_number), d.name_acronym])),
+    () => Object.fromEntries(session.drivers.map((d) => [String(d.driver_number), lastName(d.full_name, d.name_acronym)])),
     [session.drivers],
   );
   const following = useRef(chosen);
@@ -97,18 +99,11 @@ export function ReplayView({ session, replay, outline, clock, chosen }: Props) {
         <canvas ref={mapRef} className="map" width={300} height={300} aria-label="서킷 전체 지도" />
         <div ref={whoRef} className="who" />
         {failed && <p className="notice">이 브라우저에서는 3D 화면을 그릴 수 없어요.</p>}
+        <div className="camera">
+          <Seg label="카메라" options={VIEWS} value={view} onChange={setView} />
+        </div>
       </div>
       <figcaption>
-        <label>
-          카메라{" "}
-          <select value={view} onChange={(e) => setView(e.target.value as View)}>
-            {VIEWS.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
         <details className="staged-note">
           <summary>
             <span>

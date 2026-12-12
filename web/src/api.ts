@@ -14,6 +14,10 @@ export type Session = {
   is_rolling_start: boolean | null;
   has_location: boolean;
   has_outline: boolean;
+  /** The weekend's name and OpenF1's addresses of a flag and a circuit picture (formula1.com); null when not collected. */
+  meeting_name: string | null;
+  country_flag: string | null;
+  circuit_image: string | null;
 };
 
 export type Driver = {
@@ -22,6 +26,8 @@ export type Driver = {
   full_name: string;
   team_name: string;
   team_colour: string | null;
+  /** OpenF1's address of the driver's photo (formula1.com); null for some. */
+  headshot_url: string | null;
 };
 
 export type SessionDetail = Session & { drivers: Driver[] };

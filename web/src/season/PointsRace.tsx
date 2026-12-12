@@ -1,7 +1,7 @@
 import { useClock } from "../useClock";
 import { pointsText, seasonEvents, standingsAfter, type PointsRow } from "./season";
 
-const ROW = 22; // px per driver
+const ROW = 24; // px per driver
 
 /** The championship as bars that grow event by event. The clock counts events, one a second. */
 export function PointsRace({ rows }: { rows: PointsRow[] }) {
@@ -18,8 +18,10 @@ export function PointsRace({ rows }: { rows: PointsRow[] }) {
     <figure className="points-race">
       <figcaption className="title">포인트 누적</figcaption>
       <div className="transport">
-        <button type="button" className="primary" onClick={replay}>
-          {clock.playing ? "멈춤" : "재생"}
+        <button type="button" className="primary play" aria-label={clock.playing ? "멈춤" : "재생"} onClick={replay}>
+          <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+            {clock.playing ? <path d="M3 2h4v12H3zM9 2h4v12H9z" /> : <path d="M4 2l10 6-10 6z" />}
+          </svg>
         </button>
         <input
           type="range"

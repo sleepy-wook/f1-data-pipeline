@@ -1,3 +1,4 @@
+import type { PointerEvent } from "react";
 import { useMemo, useState } from "react";
 import { fractions, valueAt, type Lap } from "./compare";
 
@@ -33,6 +34,12 @@ export function SpeedChart({ a, b, segmentColours, gaps }: Props) {
   const segment = hover === null ? null : Math.min(n - 1, Math.floor(hover * n));
   const gap = segment === null ? null : gaps[segment];
 
+  // a mouse over the chart or a finger on it picks the place to read
+  const point = (event: PointerEvent<SVGSVGElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    const f = (((event.clientX - box.left) / box.width) * W - LEFT) / (W - LEFT - RIGHT);
+    setHover(f >= 0 && f <= 1 ? f : null);
+  };
   return (
     <figure className="speed-chart">
       <figcaption className="title">
@@ -48,12 +55,9 @@ export function SpeedChart({ a, b, segmentColours, gaps }: Props) {
         viewBox={`0 0 ${W} ${H}`}
         role="img"
         aria-label={`${a.name}와 ${b.name}의 가장 빠른 랩 속도`}
-        onMouseMove={(event) => {
-          const box = event.currentTarget.getBoundingClientRect();
-          const f = (((event.clientX - box.left) / box.width) * W - LEFT) / (W - LEFT - RIGHT);
-          setHover(f >= 0 && f <= 1 ? f : null);
-        }}
-        onMouseLeave={() => setHover(null)}
+        onPointerDown={point}
+        onPointerMove={point}
+        onPointerLeave={(event) => event.pointerType === "mouse" && setHover(null)}
       >
         {Array.from({ length: data.top / 50 + 1 }, (_, i) => i * 50).map((v) => (
           <g key={v}>
@@ -91,7 +95,7 @@ export function SpeedChart({ a, b, segmentColours, gaps }: Props) {
       </svg>
       <p className="readout" aria-live="off">
         {hover === null || va === null || vb === null
-          ? "차트에 마우스를 올리면 그 지점의 속도가 나와요. 아래 띠는 구간마다 더 빨랐던 드라이버의 색이에요."
+          ? "차트 위를 짚으면 그 지점의 속도가 나와요. 아래 띠는 구간마다 더 빨랐던 드라이버의 색이에요."
           : `${((hover * data.length) / 1000).toFixed(2)} km · ${a.name} ${Math.round(va)} km/h · ${b.name} ${Math.round(vb)} km/h` +
             (gap == null ? "" : ` · ${segment! + 1}구간까지 ${gap === 0 ? "같음" : `${gap > 0 ? a.name : b.name}가 ${Math.abs(gap).toFixed(3)}초 앞`}`)}
       </p>
