@@ -5,9 +5,12 @@ description = "OpenF1 telemetry pipeline (bronze, silver, gold on PySpark) and r
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "duckdb>=1.1.0",
+    "fastapi>=0.115.0",
     "httpx>=0.29.0",
     "matplotlib>=3.11.2",
     "pyspark>=4.3.0",
+    "uvicorn>=0.30.0",
 ]
 
 [project.scripts]
@@ -15,6 +18,7 @@ f1-collect = "f1_dashboard.collect:main"
 f1-circuit = "f1_dashboard.circuit:main"
 f1-silver = "f1_dashboard.silver:main"
 f1-gold = "f1_dashboard.gold:main"
+f1-api = "f1_dashboard.api:main"
 
 [build-system]
 requires = ["uv_build>=0.12.13,<0.13.0"]
