@@ -1,7 +1,9 @@
 // The replay as f1-api sends it, and reading one moment out of it.
 
-import { OFF_TRACK } from "./staging";
 import { project, type Track } from "./track";
+
+/** Further from the outline than this (6 m) a car is not on the track: the pit lane is 12 m or more away. */
+const OFF_TRACK = 60;
 
 export type Car = {
   x: (number | null)[];
@@ -25,19 +27,13 @@ export type Replay = {
 export type Pose = { x: number; y: number; heading: number };
 
 /**
- * The same replay with every car moving evenly. OpenF1's positions were taken at uneven moments, so on the
- * replay's even steps a car covers 12 m in one quarter second and 18 m in the next (measured: a third of
- * the step length, every step), and a camera that follows it sees it lurch. Here each car's distance along
+ * The same car moving evenly (a whole race is half a second of work: the screen does it a car at a time).
+ * OpenF1's positions were taken at uneven moments, so on the replay's even steps a car covers 12 m in one quarter second and 18 m in the next (measured: a third of
+ * the step length, every step), and its dot on the map stutters. Here the car's distance along
  * the track is averaged over five steps (about one second, weighted to the middle), the car is moved along
  * its own path to that distance, and its heading is taken from the path it then follows.
  * Steps off the track (pit lane) and steps without coordinates stay as they came.
  */
-export function steadied(track: Track, replay: Replay): Replay {
-  const cars = Object.fromEntries(Object.entries(replay.cars).map(([id, car]) => [id, steadiedCar(track, car, replay.steps)]));
-  return { ...replay, cars };
-}
-
-/** One car of `steadied` (a whole race is half a second of work: the screen does it a car at a time). */
 export function steadiedCar(track: Track, car: Car, steps: number): Car {
   const wrapped = (d: number) => ((((d + track.lap / 2) % track.lap) + track.lap) % track.lap) - track.lap / 2;
   {
@@ -141,7 +137,7 @@ export function leader(replay: Replay, k: number): string | null {
   return null;
 }
 
-/** Whom the camera follows: the chosen driver while they have coordinates, else the leader. */
+/** Whom the map marks: the chosen driver while they have coordinates, else the leader. */
 export function followed(replay: Replay, k: number, chosen: string | null): string | null {
   if (chosen !== null && replay.cars[chosen]?.x[k] != null) return chosen;
   return leader(replay, k);

@@ -16,8 +16,7 @@
 }
 @media (pointer: coarse) { :root { --control: 44px; } }
 * { box-sizing: border-box; }
-/* the scrollbar is always there: a page that grows past the window does not jump sideways, and the replay
-   (whose height follows its width) cannot flip the bar on and off */
+/* the scrollbar is always there: a page that grows past the window does not jump sideways */
 html { overflow-y: scroll; }
 body { margin: 0; background: var(--bg); color: var(--text); -webkit-font-smoothing: antialiased; }
 a { color: inherit; }
@@ -91,25 +90,10 @@ input[type="range"] { accent-color: var(--text); min-height: var(--control); mar
 /* replay */
 .watch { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 28px; align-items: start; }
 .watch-main > * + * { margin-top: 12px; }
-.replay .stage { position: relative; aspect-ratio: 16 / 9; background: #a9cdee; overflow: hidden; font-family: system-ui, sans-serif; }
+.replay .stage { position: relative; aspect-ratio: 16 / 9; background: var(--raised); border: 1px solid var(--line); overflow: hidden; }
 .replay .view { width: 100%; height: 100%; display: block; }
-.replay .map { position: absolute; right: 0; top: 0; width: 22%; max-width: 170px; background: #0b0c0ed9; }
 .replay .who { position: absolute; left: 0; top: 0; padding: 5px 12px; background: #0b0c0ed9; color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .replay .who:empty { display: none; }
-.replay .camera { position: absolute; left: 0; bottom: 0; }
-.replay .camera .seg { background: #0b0c0ed9; border: 0; border-radius: 0; }
-.replay .camera .seg button { color: #c9ced6; }
-.replay .camera .seg button + button { border-left: 0; }
-.replay .camera .seg button[aria-pressed="true"] { color: var(--bg); }
-.replay .notice { position: absolute; inset: 40% 0 auto; text-align: center; color: #15161a; }
-.replay figcaption { margin-top: 6px; }
-.staged-note { font-size: 12px; color: var(--muted); }
-.staged-note summary { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; list-style: none; padding: 4px 0; }
-.staged-note summary::-webkit-details-marker { display: none; }
-.staged-note summary::after { content: "자세히"; text-decoration: underline; text-underline-offset: 3px; }
-.staged-note[open] summary::after { content: "접기"; }
-.staged-note summary b { color: var(--text); font-weight: 600; }
-.staged-note p { margin: 0 0 4px; max-width: 72ch; }
 .replay-controls { padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 
 /* tables */
@@ -191,7 +175,6 @@ input[type="range"] { accent-color: var(--text); min-height: var(--control); mar
   .lap-card { flex-basis: 50%; padding: 0 12px; }
   .lap-card:nth-child(odd) { padding-left: 0; border-left: 0; }
   .points-race .name { flex-basis: 84px; }
-  .replay .camera .seg button { min-height: 32px; padding: 0 10px; font-size: 13px; }
   .picker select:not(.year) { flex: 1 1 200px; }
   .chart-scroll { overflow-x: auto; }
   .chart-scroll svg { min-width: 640px; }
