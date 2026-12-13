@@ -189,6 +189,9 @@ input[type="range"] { accent-color: var(--text); min-height: var(--control); mar
 .hero a { display: block; text-decoration: none; }
 .hero .stage { transition: border-color 0.12s; }
 .hero a:hover .stage { border-color: var(--mark); }
+.hero .code { margin: 20px 0 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 14px; color: var(--muted); }
+.hero .code a { display: inline; color: var(--text); font-weight: 600; text-decoration: underline; text-decoration-color: var(--line-strong); text-underline-offset: 4px; transition: text-decoration-color 0.12s; }
+.hero .code a:hover { text-decoration-color: var(--mark); }
 .hero figcaption { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 8px; font-size: 13px; color: var(--muted); }
 .hero figcaption b { font-weight: 600; color: var(--text); }
 .home .lead { max-width: 720px; margin: 16px 0 0; font-size: 17px; line-height: 1.6; color: var(--muted); }

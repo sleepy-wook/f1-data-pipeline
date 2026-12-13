@@ -13,6 +13,7 @@ const SCREENS = [
   { to: "/data", name: "데이터", what: "세 단계의 표마다 무엇으로 만들어서 어느 화면에 쓰는지" },
 ];
 const ORDER: Layer[] = ["bronze", "silver", "gold"];
+const CODE = "https://github.com/sleepy-wook/f1-data-pipeline";
 const TOOLS = ["PySpark", "Parquet", "DuckDB", "FastAPI", "React"];
 
 /** The first thing a visitor sees: what this is, how big the data is, where to go, and how it was built. */
@@ -39,6 +40,10 @@ export function Home() {
           <h1>지난 F1 경주를 데이터로 다시 봐요</h1>
           <p className="lead">
             OpenF1이 공개하는 기록을 받아 PySpark로 세 단계에 걸쳐 정리하고, 그 결과를 읽어 경주를 다시 돌려 보고 드라이버를 견주는 화면을 만들었어요.
+          </p>
+          <p className="code">
+            <a href={CODE}>GitHub에서 코드 보기</a>
+            <span>수집, PySpark 변환, API, 화면이 한 저장소에 있어요</span>
           </p>
         </header>
         {race && circuit && (
