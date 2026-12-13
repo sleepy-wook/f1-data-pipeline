@@ -50,11 +50,12 @@ OpenF1 API ──f1-collect──▶ bronze (JSON)
 | `src/f1_dashboard/collect.py`, `openf1.py` | OpenF1에서 받아 bronze에 저장 |
 | `src/f1_dashboard/silver.py` | bronze → silver (PySpark) |
 | `src/f1_dashboard/gold.py` | silver → gold (PySpark) |
+| `notebooks/` | silver `drivers`, `position`을 만든 노트북과 `telemetry`를 처음 만들어 본 노트북 (PySpark) |
 | `src/f1_dashboard/api.py` | gold를 읽어 답하는 API 서버 (FastAPI, DuckDB) |
 | `web/` | 대시보드 (React, Vite, TypeScript) |
 | `tests/` | 수집, 변환 규칙, API의 테스트 |
 
-아직 이 저장소에 없는 것: silver의 `drivers`와 `position`, gold의 `race_control`, `season_summary`, `track_outline`은 노트북에서 만들었고 정리해서 올릴 예정입니다.
+silver의 `drivers`와 `position`은 모듈이 아니라 노트북 01, 02에서 만듭니다. 노트북 03, 04는 `telemetry`를 모듈로 옮기기 전에 한 세션으로 먼저 만들어 본 과정입니다.
 
 ## 실행
 
