@@ -11,7 +11,7 @@ type Column = keyof typeof COLUMNS;
 // Top to bottom so that the arrows cross as little as they can; what is collected but not used yet comes last.
 const ORDER: Record<Layer, string[]> = {
   bronze: ["sessions", "race_control", "position", "laps", "car_data", "location", "drivers", "session_result", "meetings", "pit"],
-  silver: ["sessions", "race_control", "position", "laps", "telemetry", "drivers", "session_result"],
+  silver: ["sessions", "race_control", "position", "laps", "telemetry", "drivers", "session_result", "meetings", "pit"],
   gold: ["sessions", "race_control", "replay", "lap_positions", "fastest_laps", "track_outline", "lap_segments", "season_points", "season_summary"],
 };
 

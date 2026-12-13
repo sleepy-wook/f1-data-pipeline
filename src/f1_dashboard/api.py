@@ -1,4 +1,4 @@
-"""HTTP API the dashboard reads: gold parquet (and two silver tables for names) through DuckDB.
+"""HTTP API the dashboard reads: gold parquet (and a few small silver tables) through DuckDB.
 
     f1-api [--host 127.0.0.1] [--port 8200] [--web web/dist]
 
@@ -52,16 +52,18 @@ def rows(sql: str, params: list | None = None) -> list[dict]:
         return [dict(zip(names, r)) for r in cur.fetchall()]
 
 
+def built(layer: str, name: str) -> bool:
+    return any((data_root() / layer / name).rglob("*.parquet"))
+
+
 def meetings() -> str:
     """A FROM expression for the race weekends: their name and OpenF1's addresses of a flag and a circuit picture.
 
-    Read from the collected JSON (bronze), because silver has no meetings table yet; nothing when none is collected.
+    Nothing when silver `meetings` is not built: sessions then come without a name and pictures.
     """
-    folder = data_root() / "bronze" / "meetings"
-    if not any(folder.glob("*.json")):
+    if not built("silver", "meetings"):
         return "(SELECT NULL::INTEGER AS meeting_key, NULL AS meeting_name, NULL AS country_flag, NULL AS circuit_image WHERE false)"
-    files = (folder / "*.json").as_posix()
-    return f"(SELECT DISTINCT meeting_key, meeting_name, country_flag, circuit_image FROM read_json_auto('{files}', union_by_name = true))"
+    return table("silver", "meetings")
 
 
 SESSIONS_SQL = """
@@ -118,27 +120,25 @@ def get_session(session_key: int) -> dict:
 
 def results() -> str:
     """A FROM expression for how each driver's session ended; nothing when the table is not built."""
-    if not any((data_root() / "silver" / "session_result").rglob("*.parquet")):
+    if not built("silver", "session_result"):
         return "(SELECT NULL::INTEGER AS session_key, NULL::INTEGER AS driver_number, false AS dnf, false AS dns, false AS dsq WHERE false)"
     return table("silver", "session_result")
 
 
 def pits(session_key: int, start_time) -> list[dict]:
-    """When each car was in the pit lane, in seconds from the start.
+    """When each car was in the pit lane, in seconds from the start; nothing when silver `pit` is not built.
 
-    Read from the collected JSON (bronze): silver has no pit table. A record's date is the moment the car
-    leaves the lane and lane_duration how long it was in it (checked against the positions of one race:
-    in all 36 stops the car was off the track for that whole stretch).
+    A row's date is the moment the car leaves the lane and lane_duration how long it was in it (checked
+    against the positions of one race: in all 36 stops the car was off the track for that whole stretch).
     """
-    file = data_root() / "bronze" / "pit" / f"session_{int(session_key)}.json"
-    if not file.is_file():
+    if not built("silver", "pit"):
         return []
     return rows(
-        f"""SELECT driver_number, round(epoch(date::TIMESTAMPTZ - ?::TIMESTAMP) - lane_duration, 2) AS "start",
-                   round(epoch(date::TIMESTAMPTZ - ?::TIMESTAMP), 2) AS "end"
-            FROM read_json_auto('{file.as_posix()}')
-            WHERE lane_duration IS NOT NULL AND driver_number IS NOT NULL ORDER BY 3""",
-        [start_time, start_time],
+        f"""SELECT driver_number, round(epoch(date - ?::TIMESTAMP) - lane_duration, 2) AS "start",
+                   round(epoch(date - ?::TIMESTAMP), 2) AS "end"
+            FROM {table("silver", "pit")}
+            WHERE session_key = ? AND lane_duration IS NOT NULL AND driver_number IS NOT NULL ORDER BY 3""",
+        [start_time, start_time, session_key],
     )
 
 

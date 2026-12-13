@@ -5,6 +5,8 @@ Tables this module writes (rules decided 2026-12-11):
     race_control    one row per message; rows equal except lap_number are merged
     session_result  one row per session and car; mixed-shape columns are split
     laps            one row per session, car and lap
+    pit             one row per pit stop; the two equal duration columns become one
+    meetings        one row per race weekend, with OpenF1's addresses of a flag and a circuit picture
     telemetry       one row per session, car and 0.25 s; non-practice sessions only,
                     partitioned by session_key
 
@@ -13,7 +15,7 @@ Tables this module writes (rules decided 2026-12-11):
 Shared rules:
     - Integer columns are INT. Times are UTC.
     - Rows dated outside [scheduled start - 6 h, scheduled end + 6 h] are dropped
-      (race_control, car_data, location): bronze holds a few records from other days.
+      (race_control, pit, car_data, location): bronze holds a few records from other days.
 """
 
 from __future__ import annotations
@@ -64,6 +66,19 @@ LAPS_SCHEMA = (
     "st_speed INT, is_pit_out_lap BOOLEAN, segments_sector_1 ARRAY<INT>, "
     "segments_sector_2 ARRAY<INT>, segments_sector_3 ARRAY<INT>"
 )
+# pit_duration is left out: in every collected record it equals lane_duration (checked 2026-12-13,
+# 25,682 records). stop_duration, the time standing still, exists for races from 2024 on only.
+PIT_SCHEMA = (
+    "session_key INT, meeting_key INT, driver_number INT, lap_number INT, date STRING, "
+    "lane_duration DOUBLE, stop_duration DOUBLE"
+)
+MEETINGS_SCHEMA = (
+    "meeting_key INT, year INT, meeting_name STRING, meeting_official_name STRING, "
+    "location STRING, country_key INT, country_code STRING, country_name STRING, "
+    "country_flag STRING, circuit_key INT, circuit_short_name STRING, circuit_type STRING, "
+    "circuit_image STRING, circuit_info_url STRING, gmt_offset STRING, date_start STRING, "
+    "date_end STRING, is_cancelled BOOLEAN"
+)
 CAR_SCHEMA = (
     "date TIMESTAMP, session_key INT, meeting_key INT, driver_number INT, speed INT, "
     "throttle INT, brake INT, n_gear INT, rpm INT, drs INT"
@@ -96,14 +111,16 @@ def spark_session(app: str, memory: str = "3g") -> SparkSession:
     return spark
 
 
-def read_json(spark: SparkSession, schema: str, path: str) -> DataFrame:
+def read_json(
+    spark: SparkSession, schema: str, path: str, key: str = "session_key"
+) -> DataFrame:
     return (
         spark.read.option("multiLine", True)
         .option("mode", "FAILFAST")
         .schema(schema)
         .json(path)
         # An empty file ("[]") comes back as one all-null row.
-        .filter("session_key IS NOT NULL")
+        .filter(f"{key} IS NOT NULL")
     )
 
 
@@ -233,11 +250,54 @@ def laps_table(spark: SparkSession, bronze: Path) -> DataFrame:
     )
 
 
+def pit_table(spark: SparkSession, bronze: Path) -> DataFrame:
+    """`date` is the moment the car leaves the pit lane, `lane_duration` how long it was in it."""
+    raw = read_json(spark, PIT_SCHEMA, f"{bronze}/pit/session_*.json")
+    typed = raw.select(
+        "session_key",
+        "meeting_key",
+        "driver_number",
+        "lap_number",
+        F.to_timestamp("date").alias("date"),
+        "lane_duration",
+        "stop_duration",
+    )
+    return within_window(typed, sessions_table(spark, bronze), "date")
+
+
+def meetings_table(spark: SparkSession, bronze: Path) -> DataFrame:
+    raw = read_json(
+        spark, MEETINGS_SCHEMA, f"{bronze}/meetings/meeting_*.json", "meeting_key"
+    )
+    return raw.select(
+        "meeting_key",
+        "year",
+        "meeting_name",
+        "meeting_official_name",
+        "location",
+        "country_key",
+        "country_code",
+        "country_name",
+        "country_flag",
+        "circuit_key",
+        "circuit_short_name",
+        "circuit_type",
+        "circuit_image",
+        "circuit_info_url",
+        "gmt_offset",
+        F.to_timestamp("date_start").alias("date_start"),
+        F.to_timestamp("date_end").alias("date_end"),
+        "is_cancelled",
+    )
+
+
 SMALL_TABLES = {
     "sessions": sessions_table,
     "race_control": race_control_table,
     "session_result": session_result_table,
     "laps": laps_table,
+    "pit": pit_table,
+    "meetings": meetings_table,
 }
 
 

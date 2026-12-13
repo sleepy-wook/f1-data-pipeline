@@ -133,10 +133,10 @@ function Row({ layer, table, picked }: { layer: Layer; table: TableInfo; picked:
           ))}
         </span>
       )}
-      {layer !== "gold" && (
+      {layer !== "gold" && (next.length > 0 || !note?.screens) && (
         <span>
           <i>쓰는 곳</i>
-          {next.length ? next.map((reader) => <code key={reader}>{reader}</code>) : <em>{note?.direct ?? "아직 쓰지 않음"}</em>}
+          {next.length ? next.map((reader) => <code key={reader}>{reader}</code>) : <em>아직 쓰지 않음</em>}
         </span>
       )}
       {note?.screens && (

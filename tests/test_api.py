@@ -32,10 +32,13 @@ def client(tmp_path, monkeypatch):
         " 'United Arab Emirates' AS country_name, 'Yas Marina Circuit' AS circuit_short_name,"
         " 'Race' AS session_name, 'Race' AS session_type, 70 AS meeting_key",
     )
+    # collected, but the API answers from silver: this file carries no name on purpose
     (tmp_path / "bronze" / "meetings").mkdir(parents=True)
-    (tmp_path / "bronze" / "meetings" / "meeting_70.json").write_text(
-        '[{"meeting_key": 70, "meeting_name": "Abu Dhabi Grand Prix",'
-        ' "country_flag": "https://img/flag.png", "circuit_image": "https://img/track.png"}]'
+    (tmp_path / "bronze" / "meetings" / "meeting_70.json").write_text('[{"meeting_key": 70}]')
+    write(
+        silver / "meetings",
+        "SELECT 70 AS meeting_key, 'Abu Dhabi Grand Prix' AS meeting_name,"
+        " 'https://img/flag.png' AS country_flag, 'https://img/track.png' AS circuit_image",
     )
     write(
         silver / "drivers",
@@ -48,10 +51,10 @@ def client(tmp_path, monkeypatch):
         "SELECT 7 AS session_key, * FROM (VALUES (1, false, false, false), (16, true, false, false))"
         " t(driver_number, dnf, dns, dsq)",
     )
-    (tmp_path / "bronze" / "pit").mkdir(parents=True)
-    (tmp_path / "bronze" / "pit" / "session_7.json").write_text(
-        f'[{{"driver_number": 1, "date": "{(START + timedelta(seconds=30)).isoformat()}+00:00", "lane_duration": 20.5}},'
-        f' {{"driver_number": 16, "date": "{(START + timedelta(seconds=40)).isoformat()}+00:00", "lane_duration": null}}]'
+    write(
+        silver / "pit",
+        f"SELECT 7 AS session_key, * FROM (VALUES (1, {ts(30)}, 20.5::DOUBLE), (16, {ts(40)}, NULL::DOUBLE))"
+        " t(driver_number, date, lane_duration)",
     )
     replay = " UNION ALL ".join(
         f"SELECT {ts(s)} AS t, {d} AS driver_number, {x}::DOUBLE AS x, 5.0::DOUBLE AS y, 100.0::DOUBLE AS speed,"
@@ -230,9 +233,13 @@ def test_one_moment_is_followed_from_the_raw_records_to_the_replay_row(client, t
 
 
 def test_a_table_shows_real_rows_and_only_tables_that_exist(client, tmp_path):
+    (tmp_path / "bronze" / "pit").mkdir(parents=True)
+    (tmp_path / "bronze" / "pit" / "session_7.json").write_text(
+        '[{"driver_number": 1, "pit_duration": 20.5}, {"driver_number": 16, "pit_duration": null}]'
+    )
     raw = client.get("/api/catalog/sample/bronze/pit").json()
     assert (raw["source"], raw["total"]) == ("bronze/pit/session_7.json", 2)
-    assert raw["rows"][0]["lane_duration"] == 20.5  # as collected, not reshaped
+    assert raw["rows"][0]["pit_duration"] == 20.5  # as collected, not reshaped
     replay = client.get("/api/catalog/sample/gold/replay").json()
     assert (replay["source"], replay["total"], len(replay["rows"])) == ("gold/replay/session_key=7", 5, 5)
     assert client.get("/api/catalog/sample/gold/season_summary").json()["rows"][0]["name_acronym"] == "NOR"

@@ -4,7 +4,7 @@ OpenF1이 공개하는 F1 세션 기록을 받아 PySpark로 bronze → silver �
 
 **보기: https://f1.wookie.me**
 
-> **In English.** A data pipeline over the public OpenF1 API: 61 GB of raw JSON (bronze) is cleaned with PySpark into typed parquet tables (silver, 128 M telemetry rows) and shaped into the tables a dashboard reads (gold). A FastAPI server reads those parquet files with DuckDB (mostly gold, plus a few small silver tables and two raw files), and a React dashboard replays past races on a map of the circuit. Spark runs on one machine in local mode; the big tables are built one session at a time and partitioned by session. The rest of this page is in Korean.
+> **In English.** A data pipeline over the public OpenF1 API: 61 GB of raw JSON (bronze) is cleaned with PySpark into typed parquet tables (silver, 128 M telemetry rows) and shaped into the tables a dashboard reads (gold). A FastAPI server reads those parquet files with DuckDB (mostly gold, plus a few small silver tables), and a React dashboard replays past races on a map of the circuit. Spark runs on one machine in local mode; the big tables are built one session at a time and partitioned by session. The rest of this page is in Korean.
 
 ## 크기
 
@@ -13,7 +13,7 @@ OpenF1이 공개하는 F1 세션 기록을 받아 PySpark로 bronze → silver �
 | 단계 | 무엇 | 크기 |
 |---|---|---|
 | bronze | OpenF1 응답 그대로인 JSON, 자료 14종 | 파일 24,284개, 61.2 GB |
-| silver | 타입을 맞추고 정리한 parquet 표 7개 | 2.1 GB. 그중 `telemetry`가 128,288,021줄 |
+| silver | 타입을 맞추고 정리한 parquet 표 9개 | 2.1 GB. 그중 `telemetry`가 128,288,021줄 |
 | gold | 화면이 읽는 모양의 parquet 표 9개 | 1.8 GB. 그중 `replay`가 83,742,746줄 |
 
 2023년부터의 세션 465개를 받았고, 연습을 뺀 234개 세션(예선, 스프린트, 레이스)을 다시 볼 수 있습니다.
@@ -26,7 +26,7 @@ OpenF1이 공개하는 F1 세션 기록을 받아 PySpark로 bronze → silver �
 
 - **bronze**: 요청 하나에 파일 하나. 응답을 고치지 않고 저장해서, 다시 받지 않고도 silver를 몇 번이든 새로 만들 수 있습니다. 세션 단위 자료는 세션마다 파일 하나, `car_data`와 `location`은 세션과 드라이버마다 파일 하나입니다.
 - **silver**: 정수와 시각의 타입을 맞추고(시각은 모두 UTC), 다른 날의 기록이 섞인 줄을 버립니다. `telemetry`는 차의 속도·기어(`car_data`)와 좌표(`location`)를 0.25초 간격의 한 표로 합친 것이고 `session_key`로 파티션합니다.
-- **gold**: 화면 하나가 조인 없이 바로 읽을 수 있는 모양입니다. API 서버는 Spark 없이 DuckDB로 parquet을 읽습니다. 대부분 gold이고, 이름 같은 작은 표 3개는 silver에서, 주말 이름과 피트 기록은 아직 silver 표가 없어 bronze JSON에서 바로 읽습니다.
+- **gold**: 화면 하나가 조인 없이 바로 읽을 수 있는 모양입니다. API 서버는 Spark 없이 DuckDB로 parquet을 읽습니다. 대부분 gold이고, 이름·결과·피트 기록 같은 작은 표 5개는 silver에서 바로 읽습니다. bronze는 읽지 않습니다.
 
 ## 정한 규칙
 

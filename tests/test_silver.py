@@ -5,6 +5,8 @@ import pytest
 from pyspark.sql import functions as F
 
 from f1_dashboard.silver import (
+    meetings_table,
+    pit_table,
     spark_session,
     telemetry_for_session,
     telemetry_session_keys,
@@ -142,3 +144,85 @@ def test_a_record_from_another_day_is_left_out(telemetry):
 def test_position_zero_zero_zero_is_no_position(telemetry):
     assert telemetry[1, 0.75].x is None and telemetry[1, 0.75].y is None
     assert telemetry[1, 0.75].speed == 200
+
+
+@pytest.mark.spark
+def test_pit_stops_and_weekends_get_typed_times_and_keep_what_is_missing_as_null(
+    tmp_path,
+):
+    _write(
+        tmp_path / "sessions" / "session_1.json",
+        [
+            {
+                "session_key": 1,
+                "date_start": "2026-01-01T12:00:00+00:00",
+                "date_end": "2026-01-01T13:00:00+00:00",
+            }
+        ],
+    )
+    stop = {"session_key": 1, "driver_number": 4, "lap_number": 20}
+    _write(
+        tmp_path / "pit" / "session_1.json",
+        [
+            # the two durations are always equal in the collected data; one is kept
+            {
+                **stop,
+                "date": "2026-01-01T12:30:00+00:00",
+                "lane_duration": 22.5,
+                "pit_duration": 22.5,
+                "stop_duration": 3,
+            },
+            {
+                **stop,
+                "lap_number": 40,
+                "date": "2026-01-01T12:50:00+00:00",
+                "lane_duration": None,
+                "pit_duration": None,
+                "stop_duration": None,
+            },
+            {
+                **stop,
+                "lap_number": 1,
+                "date": "2025-12-30T12:00:00+00:00",
+                "lane_duration": 20.0,
+            },
+        ],
+    )
+    _write(
+        tmp_path / "pit" / "session_2.json", []
+    )  # a session without stops is an empty file
+    _write(
+        tmp_path / "meetings" / "meeting_70.json",
+        [
+            {
+                "meeting_key": 70,
+                "meeting_name": "Abu Dhabi Grand Prix",
+                "date_start": "2026-01-01T09:00:00+00:00",
+            }
+        ],
+    )
+    spark = spark_session("test-small-tables", memory="1g")
+    pit = pit_table(spark, tmp_path)
+    stops = {
+        r.lap_number: r for r in pit.withColumn("minute", F.minute("date")).collect()
+    }
+    columns = pit.columns
+    (weekend,) = (
+        meetings_table(spark, tmp_path)
+        .withColumn("hour", F.hour("date_start"))
+        .collect()
+    )
+    spark.stop()
+    assert "pit_duration" not in columns
+    assert sorted(stops) == [20, 40]  # the record from another day is left out
+    assert (stops[20].minute, stops[20].lane_duration, stops[20].stop_duration) == (
+        30,
+        22.5,
+        3.0,
+    )
+    assert stops[40].lane_duration is None
+    assert (weekend.meeting_key, weekend.meeting_name, weekend.hour) == (
+        70,
+        "Abu Dhabi Grand Prix",
+        9,
+    )

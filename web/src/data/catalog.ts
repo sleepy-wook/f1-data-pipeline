@@ -9,7 +9,7 @@ export type LayerInfo = { layer: Layer; tables: TableInfo[] };
  * `from` names tables of the layer before, or of the same layer when written "gold.sessions".
  * `screens` are the screens the API answers straight from this table.
  */
-export type Note = { what: string; from?: string[]; screens?: string[]; direct?: string };
+export type Note = { what: string; from?: string[]; screens?: string[] };
 
 export const SCREENS = ["그랑프리 리뷰", "드라이버 비교", "시즌"];
 
@@ -43,7 +43,7 @@ export const LAYERS: Record<Layer, { title: string; rules: string[] }> = {
 export const NOTES: Record<Layer, Record<string, Note>> = {
   bronze: {
     sessions: { what: "세션 목록과 일정. 연습, 예선, 스프린트, 결선" },
-    meetings: { what: "그랑프리 주말. 이름, 국기와 서킷 그림의 주소", direct: "API가 직접 읽음 (silver 표는 아직 없음)", screens: ["그랑프리 리뷰", "드라이버 비교"] },
+    meetings: { what: "그랑프리 주말. 이름, 국기와 서킷 그림의 주소" },
     drivers: { what: "세션별 드라이버. 이름, 팀, 팀 색, 사진 주소" },
     car_data: { what: "차의 속도, 기어, RPM. 1초에 서너 번" },
     location: { what: "차의 x, y 좌표. 1초에 서너 번" },
@@ -52,7 +52,7 @@ export const NOTES: Record<Layer, Record<string, Note>> = {
     race_control: { what: "레이스 컨트롤 메시지. 깃발, 세이프티 카, 페널티" },
     session_result: { what: "세션의 최종 결과" },
     intervals: { what: "앞차, 선두와의 시간 차" },
-    pit: { what: "피트 스톱. 피트 레인을 나간 시각과 머문 시간", direct: "API가 직접 읽음 (silver 표는 아직 없음)", screens: ["그랑프리 리뷰"] },
+    pit: { what: "피트 스톱. 피트 레인을 나간 시각과 머문 시간" },
     weather: { what: "날씨" },
     championship_drivers: { what: "드라이버 챔피언십 순위" },
     championship_teams: { what: "팀 챔피언십 순위" },
@@ -64,6 +64,8 @@ export const NOTES: Record<Layer, Record<string, Note>> = {
     race_control: { what: "메시지마다 한 줄. 랩 번호만 다른 중복은 합침", from: ["race_control"] },
     session_result: { what: "세션과 차마다 한 줄. 예선의 Q1, Q2, Q3처럼 모양이 섞인 열을 나눔", from: ["session_result"], screens: ["그랑프리 리뷰"] },
     laps: { what: "세션, 차, 랩마다 한 줄", from: ["laps"] },
+    pit: { what: "피트 스톱마다 한 줄. 늘 같은 값인 두 시간 열을 하나로", from: ["pit", "sessions"], screens: ["그랑프리 리뷰"] },
+    meetings: { what: "그랑프리 주말마다 한 줄. 이름, 국기와 서킷 그림의 주소", from: ["meetings"], screens: ["그랑프리 리뷰", "드라이버 비교"] },
     telemetry: { what: "세션, 차, 0.25초마다 한 줄. 속도, 기어, 좌표를 한 격자에", from: ["car_data", "location", "sessions"] },
   },
   gold: {
