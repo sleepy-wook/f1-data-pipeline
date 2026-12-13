@@ -1,0 +1,93 @@
+# F1 데이터 파이프라인
+
+OpenF1이 공개하는 F1 세션 기록을 받아 PySpark로 bronze → silver → gold 세 단계에 걸쳐 정리하고, 그 결과로 지난 경주를 다시 돌려 보는 대시보드를 만든 프로젝트입니다.
+
+**보기: https://f1.wookie.me**
+
+## 크기
+
+2026-12-13 기준이고, 대시보드의 [데이터 화면](https://f1.wookie.me/data)이 디스크에서 직접 센 값입니다.
+
+| 단계 | 무엇 | 크기 |
+|---|---|---|
+| bronze | OpenF1 응답 그대로인 JSON, 자료 14종 | 파일 24,284개, 61.2 GB |
+| silver | 타입을 맞추고 정리한 parquet 표 7개 | 2.1 GB. 그중 `telemetry`가 128,288,021줄 |
+| gold | 화면이 읽는 모양의 parquet 표 9개 | 1.8 GB. 그중 `replay`가 83,742,746줄 |
+
+2023년부터의 세션 465개를 받았고, 연습을 뺀 234개 세션(예선, 스프린트, 레이스)을 다시 볼 수 있습니다.
+
+## 흐름
+
+```
+OpenF1 API ──f1-collect──▶ bronze (JSON)
+                             │  f1-silver (PySpark)
+                             ▼
+                           silver (parquet)
+                             │  f1-gold (PySpark)
+                             ▼
+                           gold (parquet) ──DuckDB──▶ FastAPI ──▶ React 화면
+```
+
+- **bronze**: 요청 하나에 파일 하나. 응답을 고치지 않고 저장해서, 다시 받지 않고도 silver를 몇 번이든 새로 만들 수 있습니다. 세션 단위 자료는 세션마다 파일 하나, `car_data`와 `location`은 세션과 드라이버마다 파일 하나입니다.
+- **silver**: 정수와 시각의 타입을 맞추고(시각은 모두 UTC), 다른 날의 기록이 섞인 줄을 버립니다. `telemetry`는 차의 속도·기어(`car_data`)와 좌표(`location`)를 0.25초 간격의 한 표로 합친 것이고 `session_key`로 파티션합니다.
+- **gold**: 화면 하나가 조인 없이 바로 읽을 수 있는 모양입니다. API 서버는 Spark 없이 DuckDB로 gold parquet을 읽습니다.
+
+## 정한 규칙
+
+| 규칙 | 이유 |
+|---|---|
+| 예정 시작 6시간 전부터 예정 종료 6시간 후까지의 기록만 씁니다 | bronze에 다른 날의 기록이 조금 섞여 있습니다 |
+| `telemetry`는 연습 세션을 뺍니다 | 화면에서 쓰지 않습니다 |
+| 늦게 출발한 차의 빈 구간은 채우지 않고 NULL로 둡니다 | 없는 위치를 지어내지 않습니다 |
+| `replay`는 실제 출발 10초 전부터 저장하고, 화면은 3초 전부터 보여 줍니다 | 출발 순간이 아니라 그 직전부터 보이게 합니다 |
+| `telemetry`와 `replay`는 세션 하나씩 만들고, 이미 만든 세션은 건너뜁니다 | 한 번에 올리기엔 크고, 새 경주만 추가할 수 있어야 합니다. 파티션 덮어쓰기를 dynamic으로 두어 한 세션을 다시 만들어도 다른 세션이 지워지지 않습니다 |
+| `lap_positions`는 트랙 위의 순서이고, 공식 결과는 silver `session_result`입니다 | 페널티가 반영된 결과와 실제로 달린 순서는 다릅니다 |
+
+## 코드
+
+| 경로 | 무엇 |
+|---|---|
+| `src/f1_dashboard/collect.py`, `openf1.py` | OpenF1에서 받아 bronze에 저장 |
+| `src/f1_dashboard/silver.py` | bronze → silver (PySpark) |
+| `src/f1_dashboard/gold.py` | silver → gold (PySpark) |
+| `src/f1_dashboard/api.py` | gold를 읽어 답하는 API 서버 (FastAPI, DuckDB) |
+| `web/` | 대시보드 (React, Vite, TypeScript) |
+| `tests/` | 수집, 변환 규칙, API의 테스트 |
+
+아직 이 저장소에 없는 것: silver의 `drivers`와 `position`, gold의 `race_control`, `season_summary`, `track_outline`은 노트북에서 만들었고 정리해서 올릴 예정입니다.
+
+## 실행
+
+Python 3.12와 [uv](https://docs.astral.sh/uv/), Java(Spark용), Node.js가 필요합니다. 데이터는 `~/f1-data` 아래에 쌓이고 `F1_DATA` 환경 변수로 바꿀 수 있습니다.
+
+```bash
+uv sync
+
+# 1. 받기: 가장 최근에 끝난 레이스 하나, 또는 시즌 전체
+uv run f1-collect
+uv run f1-collect --year 2025
+
+# 2. silver: 작은 표는 이름으로, telemetry는 세션마다
+uv run f1-silver sessions
+uv run f1-silver telemetry
+
+# 3. gold
+uv run f1-gold all
+
+# 4. 화면
+cd web && npm ci && npm run build && cd ..
+uv run f1-api --web web/dist    # http://127.0.0.1:8200
+```
+
+Spark는 한 대에서 `local[8]`로 돌립니다.
+
+## 테스트
+
+```bash
+uv run pytest -q -m "not live"
+cd web && npx tsc --noEmit && npx vitest run
+```
+
+## 데이터 출처
+
+데이터는 [OpenF1](https://openf1.org)에서 받았고 CC BY-NC-SA 4.0을 따릅니다. 비공식, 비상업 프로젝트이며 Formula 1과 관련이 없습니다. 이 저장소에는 데이터 파일과 F1 소유의 그림이 들어 있지 않습니다.
