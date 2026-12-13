@@ -33,7 +33,7 @@ export const LAYERS: Record<Layer, { title: string; rules: string[] }> = {
   gold: {
     title: "화면이 읽는 모양",
     rules: [
-      "화면 하나가 필요한 것을 표 하나로 미리 만들어 둬요. API는 DuckDB로 이 parquet을 읽기만 해요.",
+      "화면 하나가 필요한 것을 표 하나로 미리 만들어 둬요. API는 DuckDB로 parquet을 읽기만 해요. 대부분 이 표들이고, 이름 같은 작은 표는 silver에서 바로 읽어요.",
       "연습을 뺀 세션만 있어요. 다시 보기는 실제 출발 10초 전부터 세션 끝까지예요.",
       "포인트는 원본에 빠진 경주가 있어서 공식 순위에 규칙을 적용해 계산해요.",
     ],
@@ -166,7 +166,8 @@ export function size(bytes: number): string {
 
 /** 128288021 → "1억 2,829만", 256164 → "256,164". */
 export function count(n: number): string {
-  if (n < 1e8) return n.toLocaleString("ko-KR");
+  if (n < 1e7) return n.toLocaleString("ko-KR");
   const man = Math.round(n / 1e4);
-  return `${Math.floor(man / 1e4)}억 ${(man % 1e4).toLocaleString("ko-KR")}만`;
+  const rest = man % 1e4 ? `${(man % 1e4).toLocaleString("ko-KR")}만` : "";
+  return man >= 1e4 ? `${Math.floor(man / 1e4)}억 ${rest}`.trim() : rest;
 }

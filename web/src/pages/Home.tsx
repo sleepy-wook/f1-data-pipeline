@@ -102,7 +102,7 @@ export function Home() {
         ))}
         <li className="end">
           <b>화면</b>
-          <span>DuckDB가 gold를 읽어 답해요</span>
+          <span>API가 DuckDB로 읽어 답해요</span>
         </li>
       </ol>
       <p className="tools">
