@@ -57,7 +57,7 @@ function Review({ sessionKey, round }: { sessionKey: number; round: number | nul
   const s = session.data;
   return (
     <>
-      <EventHeader session={s} round={round} />
+      <EventHeader session={s} round={round} picture={false} />
       {!drawable && <p className="status">이 세션은 위치 좌표나 서킷 선이 없어서 다시 보기를 그릴 수 없어요.</p>}
       {drawable && !replay.data && (
         <div className="watch">

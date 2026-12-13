@@ -12,7 +12,7 @@ export function App() {
       <header className="topbar">
         <div className="topbar-in">
           <Link className="brand" to="/">
-            F1 Review<i>비공식</i>
+            F1 Review
           </Link>
           <nav className="tabs" aria-label="화면">
             <NavLink to="/grand-prix">그랑프리 리뷰</NavLink>

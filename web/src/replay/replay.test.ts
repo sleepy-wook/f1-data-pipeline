@@ -1,4 +1,4 @@
-import { followed, leader, poseAt, steadiedCar, stepAt, turn, type Car, type Replay } from "./replay";
+import { followed, leader, parkedFrom, poseAt, steadiedCar, stepAt, turn, type Car, type Replay } from "./replay";
 import { makeTrack, usableOutline, type Point } from "./track";
 
 /** A 4 km square lap, a point every 10 m, driven counter-clockwise from the origin along +x. */
@@ -63,4 +63,12 @@ test("a car whose positions come unevenly is drawn moving evenly, and an even on
   for (const d of steps(out.cars["1"]!.x)) expect(Math.abs(d - 150)).toBeLessThan(15);
   for (let k = 0; k < 40; k++) expect(out.cars["2"]!.x[k]).toBeCloseTo(even[k]!, 6);
   expect(out.cars["1"]!.h[20]).toBeCloseTo(0, 6); // the heading is the way it travels, not the one it came with
+});
+
+test("a car that stops for good counts as parked 20 s later; one that stops and goes on does not", () => {
+  const steps = 2000; // 500 s at 0.25 s
+  const drive = (until: number, again = steps) => Array.from({ length: steps }, (_, k) => (k < until ? k * 100 : k < again ? until * 100 : k * 100));
+  expect(parkedFrom(car(drive(280), 20), steps, 0.25)).toBe(280 + 80);
+  expect(parkedFrom(car(drive(280, 900), 5), steps, 0.25)).toBeNull();
+  expect(parkedFrom(car(drive(steps), 1), steps, 0.25)).toBeNull();
 });

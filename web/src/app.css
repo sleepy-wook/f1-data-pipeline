@@ -37,7 +37,6 @@ figure { margin: 0; }
 .topbar-in, .shell { max-width: 1320px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
 .topbar-in { display: flex; align-items: stretch; gap: 0 32px; flex-wrap: wrap; }
 .brand { display: flex; text-decoration: none; align-items: center; font-weight: 700; font-size: 15px; }
-.brand i { font-style: normal; color: var(--muted); font-weight: 400; margin-left: 8px; }
 .tabs { display: flex; gap: 24px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tabs a { display: flex; align-items: center; min-height: 48px; color: var(--muted); text-decoration: none; white-space: nowrap; font-size: 14px; border-bottom: 2px solid transparent; }
 .tabs a:hover { color: var(--text); }
@@ -101,8 +100,11 @@ input[type="range"] { accent-color: var(--text); min-height: var(--control); mar
 .watch-main > * + * { margin-top: 12px; }
 .replay .stage { position: relative; aspect-ratio: 16 / 9; background: var(--raised); border: 1px solid var(--line); overflow: hidden; }
 .replay .view { width: 100%; height: 100%; display: block; }
-.replay .who { position: absolute; left: 0; top: 0; padding: 4px 12px; background: #0b0c0ed9; color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.replay .who:empty { display: none; }
+.replay .who { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 4px; background: #0b0c0ed9; color: #fff; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.replay .who[hidden] { display: none; }
+.replay .who:not(:has(img)) { padding-left: 12px; }
+.replay .who img { width: 32px; height: 32px; border-radius: 50%; object-fit: cover; object-position: top; }
+.replay .who img[hidden] { display: none; }
 .replay-controls { padding: 8px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 
 /* tables */

@@ -94,8 +94,8 @@ export function SessionPicker({ sessions, value, prefer, onChange }: Props) {
   );
 }
 
-/** What is being looked at: the weekend's name with its flag, where it is, and the circuit's picture. */
-export function EventHeader({ session: s, round, note }: { session: Session; round: number | null; note?: string }) {
+/** What is being looked at: the weekend's name with its flag, where it is, and the circuit's picture (left out where the page draws the circuit itself: the two are not turned the same way). */
+export function EventHeader({ session: s, round, note, picture = true }: { session: Session; round: number | null; note?: string; picture?: boolean }) {
   return (
     <header className="event with-circuit">
       <div>
@@ -109,7 +109,7 @@ export function EventHeader({ session: s, round, note }: { session: Session; rou
         </h1>
         <p className="subtitle">{[s.meeting_name && s.location, s.country_name, s.circuit_short_name, note].filter(Boolean).join(" · ")}</p>
       </div>
-      {s.circuit_image && <img className="circuit" src={s.circuit_image} alt="" onError={hide} />}
+      {picture && s.circuit_image && <img className="circuit" src={s.circuit_image} alt="" onError={hide} />}
     </header>
   );
 }

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionDetail } from "../api";
 import type { Clock } from "../useClock";
 import { lastName } from "../DriverName";
-import { followed, poseAt, steadiedCar, stepAt, type Car, type Replay } from "./replay";
+import { followed, parkedFrom, poseAt, steadiedCar, stepAt, type Car, type Replay } from "./replay";
 import { makeTrack, type Point, type Track } from "./track";
 
 type Props = {
@@ -14,8 +14,8 @@ type Props = {
   chosen: string | null;
 };
 
-type Driver = { colour: string; label: string; name: string };
-type Dot = { id: string; x: number; y: number; speed: number; tail: [number, number][] };
+type Driver = { colour: string; name: string; photo: string | null };
+type Dot = { id: string; x: number; y: number; speed: number; tail: [number, number][]; parked: boolean };
 const TAIL = [0.2, 0.4, 0.6, 0.8, 1, 1.2]; // seconds back along a car's path that its tail is drawn
 
 const GREY = "888888";
@@ -25,13 +25,14 @@ const PAD = 42; // px kept free around the circuit, for gravel, labels of cars o
 export function ReplayView({ session, replay: received, outline, clock, chosen }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const whoRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
   const track = useMemo(() => makeTrack(outline), [outline]);
   const drivers = useMemo(() => {
     const known = Object.fromEntries(session.drivers.map((d) => [String(d.driver_number), d]));
     return Object.fromEntries(
       Object.keys(received.cars).map((id): [string, Driver] => {
         const d = known[id];
-        return [id, { colour: `#${d?.team_colour ?? GREY}`, label: d?.name_acronym ?? id, name: d ? lastName(d.full_name, d.name_acronym) : id }];
+        return [id, { colour: `#${d?.team_colour ?? GREY}`, name: d ? lastName(d.full_name, d.name_acronym) : id, photo: d?.headshot_url ?? null }];
       }),
     );
   }, [session.drivers, received]);
@@ -54,6 +55,12 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
     };
   }, [track, received]);
   const replay = ready?.from === received ? ready.replay : null;
+  // In a race a car that stops for good has retired; in qualifying cars sit in the garage for other reasons.
+  const parked = useMemo(() => {
+    if (!replay || session.session_type !== "Race") return {};
+    return Object.fromEntries(Object.entries(replay.cars).map(([id, car]) => [id, parkedFrom(car, replay.steps, replay.step)]));
+  }, [replay, session.session_type]);
+  const faceRef = useRef<HTMLImageElement>(null);
   const marked = useRef(chosen);
   marked.current = chosen;
 
@@ -71,28 +78,43 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
         const pose = poseAt(car, k, f, headings[id]);
         if (!pose) continue;
         headings[id] = pose.heading;
-        const tail = TAIL.flatMap((back): [number, number][] => {
+        const from = parked[id];
+        const stopped = from != null && k >= from;
+        const tail = stopped ? [] : TAIL.flatMap((back): [number, number][] => {
           const [kb, fb] = stepAt(replay, clock.now.current - back);
           const was = poseAt(car, kb, fb);
           return was ? [[was.x, was.y]] : [];
         });
-        dots.push({ id, x: pose.x, y: pose.y, speed: car.v[k] ?? 0, tail });
+        dots.push({ id, x: pose.x, y: pose.y, speed: car.v[k] ?? 0, tail, parked: stopped });
       }
       const target = followed(replay, k, marked.current);
       drawCircuit(canvas, track, dots, target, drivers);
       const me = dots.find((c) => c.id === target);
-      if (whoRef.current) whoRef.current.textContent = me ? `${drivers[me.id]?.name ?? me.id} · ${Math.round(me.speed)} km/h` : "";
+      if (whoRef.current && textRef.current) {
+        whoRef.current.hidden = !me;
+        textRef.current.textContent = me ? `${drivers[me.id]?.name ?? me.id} · ${me.parked ? "멈춤" : `${Math.round(me.speed)} km/h`}` : "";
+        const photo = (me && drivers[me.id]?.photo) || "";
+        const face = faceRef.current;
+        if (face && face.dataset.src !== photo) {
+          face.dataset.src = photo;
+          face.hidden = !photo;
+          if (photo) face.src = photo;
+        }
+      }
       frame = requestAnimationFrame(draw);
     };
     frame = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(frame);
-  }, [track, replay, drivers, clock.now]);
+  }, [track, replay, drivers, parked, clock.now]);
 
   return (
     <figure className="replay">
       <div className="stage">
         <canvas ref={canvasRef} className="view" aria-label="서킷 위 차들의 위치" />
-        <div ref={whoRef} className="who" />
+        <div ref={whoRef} className="who" hidden>
+          <img ref={faceRef} alt="" hidden onError={(e) => (e.currentTarget.hidden = true)} />
+          <span ref={textRef} />
+        </div>
       </div>
     </figure>
   );
@@ -176,20 +198,23 @@ function drawCircuit(canvas: HTMLCanvasElement, track: Track, dots: Dot[], targe
   for (const c of order) {
     const here = c.id === target;
     g.beginPath();
-    g.arc(px(c.x, c.y), py(c.x, c.y), here ? 7 : 5, 0, 7);
+    g.arc(px(c.x, c.y), py(c.x, c.y), here ? 7 : c.parked ? 4 : 5, 0, 7);
     g.fillStyle = drivers[c.id]?.colour ?? `#${GREY}`;
+    g.globalAlpha = c.parked && !here ? 0.45 : 1; // a car that has stopped for good is drawn faint
     g.fill();
     g.lineWidth = here ? 2.5 : 1.5;
     g.strokeStyle = here ? "#ffffff" : "#0b0c0e";
     g.stroke();
+    g.globalAlpha = 1;
   }
-  g.font = "600 11px system-ui, sans-serif";
+  g.font = '600 11px "Pretendard Variable", system-ui, sans-serif';
   g.textBaseline = "middle";
   g.lineWidth = 3;
   g.strokeStyle = "#0b0c0ecc";
   const taken: [number, number, number, number][] = [];
   for (const c of order.reverse()) {
-    const label = drivers[c.id]?.label ?? c.id;
+    if (c.parked && c.id !== target) continue;
+    const label = drivers[c.id]?.name ?? c.id;
     const tw = g.measureText(label).width;
     const x = px(c.x, c.y);
     const y = py(c.x, c.y);

@@ -99,6 +99,25 @@ export function steadiedCar(track: Track, car: Car, steps: number): Car {
   }
 }
 
+/**
+ * The step from which a car counts as parked for good, or null when it is still moving near the end.
+ * A car that retires stays where it stopped and its position keeps coming, so its dot would sit on the track all race.
+ * Parked = no move of more than 2 m after that step, with at least two minutes of the session still to go.
+ */
+export function parkedFrom(car: Car, steps: number, step: number): number | null {
+  let moved = 0;
+  let from: [number, number] | null = null; // where the car was the last time it had moved
+  for (let k = 0; k < steps; k++) {
+    const x = car.x[k];
+    const y = car.y[k];
+    if (x == null || y == null) continue;
+    if (from && Math.hypot(x - from[0], y - from[1]) <= 20) continue;
+    if (from) moved = k;
+    from = [x, y];
+  }
+  return (steps - moved) * step < 120 ? null : moved + Math.round(20 / step);
+}
+
 /** The step at or before `seconds`, and how far (0..1) towards the next one. */
 export function stepAt(replay: Replay, seconds: number): [number, number] {
   const at = Math.max(0, Math.min(replay.steps - 1, (seconds - replay.t0) / replay.step));
