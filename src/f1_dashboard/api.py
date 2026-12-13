@@ -102,14 +102,43 @@ def list_sessions() -> list[dict]:
 
 @app.get("/api/sessions/{session_key}")
 def get_session(session_key: int) -> dict:
-    """One session with its drivers (name, team, team colour)."""
+    """One session with its drivers (name, team, team colour, how their session ended) and its pit stops."""
     out = session(session_key)
     out["drivers"] = rows(
-        f"""SELECT driver_number, name_acronym, full_name, team_name, team_colour, headshot_url
-            FROM {table("silver", "drivers")} WHERE session_key = ? ORDER BY driver_number""",
+        f"""SELECT d.driver_number, name_acronym, full_name, team_name, team_colour, headshot_url,
+                   CASE WHEN r.dsq THEN 'dsq' WHEN r.dns THEN 'dns' WHEN r.dnf THEN 'dnf' END AS result
+            FROM {table("silver", "drivers")} d LEFT JOIN {results()} r USING (session_key, driver_number)
+            WHERE d.session_key = ? ORDER BY d.driver_number""",
         [session_key],
     )
+    out["pits"] = pits(session_key, out["start_time"])
     return out
+
+
+def results() -> str:
+    """A FROM expression for how each driver's session ended; nothing when the table is not built."""
+    if not any((data_root() / "silver" / "session_result").rglob("*.parquet")):
+        return "(SELECT NULL::INTEGER AS session_key, NULL::INTEGER AS driver_number, false AS dnf, false AS dns, false AS dsq WHERE false)"
+    return table("silver", "session_result")
+
+
+def pits(session_key: int, start_time) -> list[dict]:
+    """When each car was in the pit lane, in seconds from the start.
+
+    Read from the collected JSON (bronze): silver has no pit table. A record's date is the moment the car
+    leaves the lane and lane_duration how long it was in it (checked against the positions of one race:
+    in all 36 stops the car was off the track for that whole stretch).
+    """
+    file = data_root() / "bronze" / "pit" / f"session_{int(session_key)}.json"
+    if not file.is_file():
+        return []
+    return rows(
+        f"""SELECT driver_number, round(epoch(date::TIMESTAMPTZ - ?::TIMESTAMP) - lane_duration, 2) AS "start",
+                   round(epoch(date::TIMESTAMPTZ - ?::TIMESTAMP), 2) AS "end"
+            FROM read_json_auto('{file.as_posix()}')
+            WHERE lane_duration IS NOT NULL AND driver_number IS NOT NULL ORDER BY 3""",
+        [start_time, start_time],
+    )
 
 
 def replay_grid(session_key: int) -> dict:

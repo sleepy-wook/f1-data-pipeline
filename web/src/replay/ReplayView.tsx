@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionDetail } from "../api";
 import type { Clock } from "../useClock";
 import { lastName } from "../DriverName";
+import type { TrackStatus } from "../review/review";
 import { followed, parkedFrom, poseAt, steadiedCar, stepAt, type Car, type Replay } from "./replay";
 import { makeTrack, type Point, type Track } from "./track";
 
@@ -12,9 +13,11 @@ type Props = {
   clock: Clock;
   /** Driver number the map marks; null marks the leader. */
   chosen: string | null;
+  /** Safety car, virtual safety car or red flag at this moment; shown over the map. */
+  status?: TrackStatus;
 };
 
-type Driver = { colour: string; name: string; photo: string | null };
+type Driver = { colour: string; name: string; photo: string | null; retired: boolean };
 type Dot = { id: string; x: number; y: number; speed: number; tail: [number, number][]; parked: boolean };
 const TAIL = [0.2, 0.4, 0.6, 0.8, 1, 1.2]; // seconds back along a car's path that its tail is drawn
 
@@ -22,7 +25,7 @@ const GREY = "888888";
 const PAD = 42; // px kept free around the circuit, for gravel, labels of cars on its edge and the name in the corner
 
 /** The whole circuit with every car as a dot in its team's colour, moving as the session went. */
-export function ReplayView({ session, replay: received, outline, clock, chosen }: Props) {
+export function ReplayView({ session, replay: received, outline, clock, chosen, status }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const whoRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
@@ -32,7 +35,7 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
     return Object.fromEntries(
       Object.keys(received.cars).map((id): [string, Driver] => {
         const d = known[id];
-        return [id, { colour: `#${d?.team_colour ?? GREY}`, name: d ? lastName(d.full_name, d.name_acronym) : id, photo: d?.headshot_url ?? null }];
+        return [id, { colour: `#${d?.team_colour ?? GREY}`, name: d ? lastName(d.full_name, d.name_acronym) : id, photo: d?.headshot_url ?? null, retired: d?.result === "dnf" }];
       }),
     );
   }, [session.drivers, received]);
@@ -92,7 +95,7 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
       const me = dots.find((c) => c.id === target);
       if (whoRef.current && textRef.current) {
         whoRef.current.hidden = !me;
-        textRef.current.textContent = me ? `${drivers[me.id]?.name ?? me.id} · ${me.parked ? "멈춤" : `${Math.round(me.speed)} km/h`}` : "";
+        textRef.current.textContent = me ? `${drivers[me.id]?.name ?? me.id} · ${me.parked ? (drivers[me.id]?.retired ? "리타이어" : "멈춤") : `${Math.round(me.speed)} km/h`}` : "";
         const photo = (me && drivers[me.id]?.photo) || "";
         const face = faceRef.current;
         if (face && face.dataset.src !== photo) {
@@ -115,6 +118,11 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
           <img ref={faceRef} alt="" hidden onError={(e) => (e.currentTarget.hidden = true)} />
           <span ref={textRef} />
         </div>
+        {status && (
+          <div className={`track-status ${status.kind}`} role="status">
+            {status.text}
+          </div>
+        )}
       </div>
     </figure>
   );

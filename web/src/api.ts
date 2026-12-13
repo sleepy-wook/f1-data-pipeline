@@ -28,9 +28,14 @@ export type Driver = {
   team_colour: string | null;
   /** OpenF1's address of the driver's photo (formula1.com); null for some. */
   headshot_url: string | null;
+  /** How the session ended for them when not classified: retired, did not start, disqualified. */
+  result: "dnf" | "dns" | "dsq" | null;
 };
 
-export type SessionDetail = Session & { drivers: Driver[] };
+/** One stay in the pit lane, in seconds from the start. */
+export type Pit = { driver_number: number; start: number; end: number };
+
+export type SessionDetail = Session & { drivers: Driver[]; pits: Pit[] };
 
 export async function get<T>(path: string): Promise<T> {
   const answer = await fetch(`/api${path}`);

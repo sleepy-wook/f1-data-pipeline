@@ -6,7 +6,7 @@ import { CircuitPicture, ReplayView } from "../replay/ReplayView";
 import { usableOutline, type Point } from "../replay/track";
 import { PositionChart } from "../review/PositionChart";
 import { RaceControl } from "../review/RaceControl";
-import type { LapPosition, Message } from "../review/review";
+import { trackStatus, type LapPosition, type Message } from "../review/review";
 import { Standings } from "../review/Standings";
 import { Seg } from "../Seg";
 import { EventHeader, latest, rounds, SessionPicker } from "../SessionPicker";
@@ -75,7 +75,7 @@ function Review({ sessionKey, round }: { sessionKey: number; round: number | nul
         <>
           <div className="watch">
             <div className="watch-main">
-              <ReplayView session={s} replay={replay.data} outline={outline.data} clock={clock} chosen={chosen} />
+              <ReplayView session={s} replay={replay.data} outline={outline.data} clock={clock} chosen={chosen} status={messages.data ? trackStatus(messages.data, clock.time) : null} />
               <div className="transport replay-controls">
                 <button
                   type="button"
@@ -114,7 +114,7 @@ function Review({ sessionKey, round }: { sessionKey: number; round: number | nul
               </div>
               {messages.data && <RaceControl messages={messages.data} time={clock.time} onSeek={clock.seek} />}
             </div>
-            <Standings replay={replay.data} drivers={s.drivers} year={s.year} time={clock.time} chosen={chosen} onChoose={setChosen} />
+            <Standings replay={replay.data} drivers={s.drivers} pits={s.pits} year={s.year} time={clock.time} chosen={chosen} onChoose={setChosen} />
           </div>
           {laps.data && laps.data.length > 0 && (
             <PositionChart

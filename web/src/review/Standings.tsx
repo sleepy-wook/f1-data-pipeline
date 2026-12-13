@@ -1,12 +1,16 @@
-import type { Driver } from "../api";
+import { useMemo } from "react";
+import type { Driver, Pit } from "../api";
 import { DriverName } from "../DriverName";
 import { Team } from "../Team";
-import { stepAt, type Replay } from "../replay/replay";
-import { standingsAt } from "./review";
+import { parkedFrom, stepAt, type Replay } from "../replay/replay";
+import { carStatus, standingsAt, type CarStatus } from "./review";
+
+const STATUS: Record<Exclude<CarStatus, null>, string> = { retired: "리타이어", dns: "출발 못 함", dsq: "실격", pit: "피트" };
 
 type Props = {
   replay: Replay;
   drivers: Driver[];
+  pits: Pit[];
   year: number;
   time: number;
   chosen: string | null;
@@ -14,8 +18,13 @@ type Props = {
 };
 
 /** Who is where right now. Pressing a row makes the replay follow that car; pressing it again follows the leader. */
-export function Standings({ replay, drivers, year, time, chosen, onChoose }: Props) {
+export function Standings({ replay, drivers, pits, year, time, chosen, onChoose }: Props) {
   const [k] = stepAt(replay, time);
+  const parked = useMemo(
+    () => Object.fromEntries(Object.entries(replay.cars).map(([id, car]) => [id, parkedFrom(car, replay.steps, replay.step)])),
+    [replay],
+  );
+  const last = k >= replay.steps - 2;
   return (
     <div className="standings-panel">
     <table className="standings">
@@ -35,10 +44,13 @@ export function Standings({ replay, drivers, year, time, chosen, onChoose }: Pro
         </tr>
       </thead>
       <tbody>
-        {standingsAt(replay, k, drivers).map((row) => (
+        {standingsAt(replay, k, drivers).map((row) => {
+          const status = carStatus(row.driver, parked[row.id] ?? null, k, time, pits, last);
+          const out = status !== null && status !== "pit";
+          return (
           <tr
             key={row.id}
-            className={row.id === chosen ? "chosen" : undefined}
+            className={[row.id === chosen && "chosen", out && "out"].filter(Boolean).join(" ") || undefined}
             aria-selected={row.id === chosen}
             tabIndex={0}
             onClick={() => onChoose(row.id === chosen ? null : row.id)}
@@ -56,9 +68,10 @@ export function Standings({ replay, drivers, year, time, chosen, onChoose }: Pro
             <td className="team">
               <Team name={row.driver?.team_name} year={year} />
             </td>
-            <td className="num">{row.speed == null ? "–" : Math.round(row.speed)}</td>
+            <td className={status ? "num status" : "num"}>{status ? STATUS[status] : row.speed == null ? "–" : Math.round(row.speed)}</td>
           </tr>
-        ))}
+          );
+        })}
       </tbody>
     </table>
     </div>

@@ -1,6 +1,6 @@
 import type { Driver } from "../api";
 import type { Car, Replay } from "../replay/replay";
-import { lapAt, lapEnds, latestMessage, secondsAtLap, standingsAt, type Message } from "./review";
+import { carStatus, lapAt, lapEnds, latestMessage, secondsAtLap, standingsAt, trackStatus, type Message } from "./review";
 
 const car = (p: (number | null)[], v = 100): Car => ({ x: p.map(() => 0), y: p.map(() => 0), h: p.map(() => 0), v: p.map(() => v), p });
 
@@ -28,4 +28,31 @@ test("time maps to the leader's lap and back", () => {
   expect(ends).toEqual([0, 100, 190]);
   expect([-5, 50, 100, 145, 999].map((s) => lapAt(ends, s))).toEqual([0, 0.5, 1, 1.5, 2]);
   expect([0, 0.5, 1.5, 2, 7].map((lap) => secondsAtLap(ends, lap))).toEqual([0, 50, 145, 190, 190]);
+});
+
+test("a car's status: retired once it has stopped, in the pit lane while a stop lasts, disqualified only at the end", () => {
+  const who = (result: Driver["result"]) => ({ driver_number: 41, result }) as Driver;
+  const pits = [{ driver_number: 41, start: 100, end: 121 }];
+  expect(carStatus(who("dnf"), 360, 359, 10, [], false)).toBeNull();
+  expect(carStatus(who("dnf"), 360, 360, 10, [], false)).toBe("retired");
+  expect(carStatus(who("dnf"), null, 360, 10, [], false)).toBeNull();
+  expect([99, 100, 120, 121].map((s) => carStatus(who(null), null, 0, s, pits, false))).toEqual([null, "pit", "pit", null]);
+  expect(carStatus(who("dns"), null, 0, 0, [], false)).toBe("dns");
+  expect([false, true].map((last) => carStatus(who("dsq"), null, 0, 0, [], last))).toEqual([null, "dsq"]);
+});
+
+test("the track is under a safety car from its call until about a lap after it is called in; a virtual one until it ends", () => {
+  const say = (s: number, message: string, category = "SafetyCar", flag: string | null = null) =>
+    ({ session_seconds: s, message, category, flag, scope: flag ? "Track" : null }) as Message;
+  const messages = [
+    say(100, "VSC DEPLOYED"),
+    say(160, "VSC ENDING"),
+    say(300, "SAFETY CAR DEPLOYED"),
+    say(500, "SAFETY CAR IN THIS LAP"),
+    say(900, "RED FLAG", "Flag", "RED"),
+    say(1500, "GREEN LIGHT - PIT EXIT OPEN", "Flag", "GREEN"),
+  ];
+  expect([99, 100, 159, 160, 300, 589, 590, 900, 1499, 1500].map((s) => trackStatus(messages, s)?.kind ?? null)).toEqual([
+    null, "vsc", "vsc", null, "sc", "sc", null, "red", "red", null,
+  ]);
 });

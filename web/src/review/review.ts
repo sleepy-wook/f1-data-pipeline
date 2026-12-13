@@ -1,6 +1,6 @@
 // What the tables and the chart beside the replay show at one moment. No drawing here.
 
-import type { Driver } from "../api";
+import type { Driver, Pit } from "../api";
 import type { Replay } from "../replay/replay";
 
 export type Standing = { id: string; position: number | null; driver: Driver | undefined; speed: number | null };
@@ -11,6 +11,45 @@ export function standingsAt(replay: Replay, k: number, drivers: Driver[]): Stand
   return Object.entries(replay.cars)
     .map(([id, car]) => ({ id, position: car.p[k] ?? null, driver: byNumber.get(id), speed: car.v[k] ?? null }))
     .sort((a, b) => (a.position ?? 999) - (b.position ?? 999) || Number(a.id) - Number(b.id));
+}
+
+export type CarStatus = "retired" | "dns" | "dsq" | "pit" | null;
+
+/**
+ * What to say about a car instead of its speed. `parked` is the step from which the car has stopped for good
+ * (null: it keeps moving), `last` whether this is the replay's final moment.
+ * A retirement shows once the car has stopped, a disqualification only at the end: it is decided after the session.
+ */
+export function carStatus(driver: Driver | undefined, parked: number | null, k: number, seconds: number, pits: Pit[], last: boolean): CarStatus {
+  if (driver?.result === "dns") return "dns";
+  if (driver?.result === "dsq" && last) return "dsq";
+  if (driver?.result === "dnf" && parked !== null && k >= parked) return "retired";
+  if (driver && pits.some((p) => p.driver_number === driver.driver_number && seconds >= p.start && seconds < p.end)) return "pit";
+  return null;
+}
+
+export type TrackStatus = { kind: "sc" | "vsc" | "red"; text: string } | null;
+
+const SC_IN = 90; // seconds a safety car needs to get back to the pit lane once it is called in (about a lap)
+
+/** Whether the whole track is under a safety car, a virtual one or a red flag at `seconds`, read from race control. */
+export function trackStatus(messages: Message[], seconds: number): TrackStatus {
+  let now: TrackStatus = null;
+  let until = Infinity;
+  for (const m of messages) {
+    if (m.session_seconds > seconds) break;
+    if (m.session_seconds >= until) [now, until] = [null, Infinity];
+    const text = m.message.toUpperCase();
+    if (m.category === "SafetyCar") {
+      const virtual = text.includes("VIRTUAL") || text.includes("VSC");
+      if (text.includes("DEPLOYED")) [now, until] = [virtual ? { kind: "vsc", text: "가상 세이프티카" } : { kind: "sc", text: "세이프티카" }, Infinity];
+      else if (virtual && text.includes("ENDING")) [now, until] = [null, Infinity];
+      else if (text.includes("IN THIS LAP")) [now, until] = [{ kind: "sc", text: "세이프티카 · 이번 랩에 들어가요" }, m.session_seconds + SC_IN];
+    } else if (m.flag === "RED" && m.scope === "Track") [now, until] = [{ kind: "red", text: "적기 · 중단" }, Infinity];
+    else if (now?.kind === "red" && m.flag === "GREEN" && m.scope === "Track") [now, until] = [null, Infinity];
+    else if (text === "SESSION FINISHED") [now, until] = [null, Infinity];
+  }
+  return seconds >= until ? null : now;
 }
 
 export type Message = {

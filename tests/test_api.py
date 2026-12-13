@@ -43,6 +43,16 @@ def client(tmp_path, monkeypatch):
         " (16, 'LEC', 'Charles LECLERC', 'Ferrari', 'ED1131', NULL))"
         " t(driver_number, name_acronym, full_name, team_name, team_colour, headshot_url)",
     )
+    write(
+        silver / "session_result",
+        "SELECT 7 AS session_key, * FROM (VALUES (1, false, false, false), (16, true, false, false))"
+        " t(driver_number, dnf, dns, dsq)",
+    )
+    (tmp_path / "bronze" / "pit").mkdir(parents=True)
+    (tmp_path / "bronze" / "pit" / "session_7.json").write_text(
+        f'[{{"driver_number": 1, "date": "{(START + timedelta(seconds=30)).isoformat()}+00:00", "lane_duration": 20.5}},'
+        f' {{"driver_number": 16, "date": "{(START + timedelta(seconds=40)).isoformat()}+00:00", "lane_duration": null}}]'
+    )
     replay = " UNION ALL ".join(
         f"SELECT {ts(s)} AS t, {d} AS driver_number, {x}::DOUBLE AS x, 5.0::DOUBLE AS y, 100.0::DOUBLE AS speed,"
         f" {p} AS position, 7.4::DOUBLE AS heading"
@@ -213,3 +223,10 @@ def test_the_built_dashboard_is_served_beside_the_api(client, tmp_path):
     assert "not for the web" not in client.get("/%2e%2e/secret.txt").text
     assert client.get("/api/health").json() == {"ok": True}
     assert client.get("/api/nothing").status_code == 404
+
+
+def test_a_session_says_who_retired_and_when_each_car_was_in_the_pit_lane(client):
+    one = client.get("/api/sessions/7").json()
+    assert [d["result"] for d in one["drivers"]] == [None, "dnf"]
+    # the record's time is when the car leaves the lane; a record without a duration is left out
+    assert one["pits"] == [{"driver_number": 1, "start": 9.5, "end": 30.0}]
