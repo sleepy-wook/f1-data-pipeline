@@ -59,7 +59,9 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !replay) return;
+    if (!canvas) return;
+    // until the cars are ready the circuit is already there
+    if (!replay) return drawCircuit(canvas, track, [], null, {});
     let frame = 0;
     const headings: Record<string, number> = {};
     const draw = () => {

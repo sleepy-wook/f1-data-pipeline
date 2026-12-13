@@ -202,6 +202,7 @@ input[type="range"] { accent-color: var(--text); min-height: var(--control); mar
 .home .numbers dt { font-size: 13px; color: var(--muted); }
 .home .numbers dd { margin: 0; }
 .home .numbers .value { font-size: 40px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home .numbers .waiting { color: var(--line-strong); }
 .home .numbers .note { font-size: 13px; color: var(--muted); }
 .doors { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-strong); }
 .doors a { display: grid; grid-template-columns: 192px minmax(0, 1fr); gap: 4px 20px; align-items: baseline; padding: 12px 0; text-decoration: none; border-bottom: 1px solid var(--line); transition: background 0.12s; }

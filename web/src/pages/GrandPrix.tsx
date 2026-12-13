@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import type { Session, SessionDetail } from "../api";
 import type { Replay } from "../replay/replay";
-import { ReplayView } from "../replay/ReplayView";
+import { CircuitPicture, ReplayView } from "../replay/ReplayView";
 import { usableOutline, type Point } from "../replay/track";
 import { PositionChart } from "../review/PositionChart";
 import { RaceControl } from "../review/RaceControl";
@@ -59,7 +59,18 @@ function Review({ sessionKey, round }: { sessionKey: number; round: number | nul
     <>
       <EventHeader session={s} round={round} />
       {!drawable && <p className="status">이 세션은 위치 좌표나 서킷 선이 없어서 다시 보기를 그릴 수 없어요.</p>}
-      {drawable && !replay.data && <p className="status">다시 보기를 불러오는 중…</p>}
+      {drawable && !replay.data && (
+        <div className="watch">
+          <figure className="replay">
+            <div className="stage">
+              <CircuitPicture outline={outline.data} />
+              <div className="who" role="status">
+                다시 보기를 불러오는 중…
+              </div>
+            </div>
+          </figure>
+        </div>
+      )}
       {drawable && replay.data && (
         <>
           <div className="watch">

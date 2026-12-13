@@ -67,7 +67,7 @@ export function Home() {
         {figures.map((f) => (
           <div key={f.label}>
             <dt>{f.label}</dt>
-            <dd className="value">{f.value || "…"}</dd>
+            <dd className={f.value ? "value" : "value waiting"}>{f.value || "–"}</dd>
             <dd className="note">{f.note}</dd>
           </div>
         ))}
