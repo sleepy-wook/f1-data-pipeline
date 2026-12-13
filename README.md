@@ -4,6 +4,8 @@ OpenF1이 공개하는 F1 세션 기록을 받아 PySpark로 bronze → silver �
 
 **보기: https://f1.wookie.me**
 
+> **In English.** A data pipeline over the public OpenF1 API: 61 GB of raw JSON (bronze) is cleaned with PySpark into typed parquet tables (silver, 128 M telemetry rows) and shaped into the tables a dashboard reads (gold). A FastAPI server answers from gold with DuckDB, and a React dashboard replays past races on a map of the circuit. Spark runs on one machine in local mode; the big tables are built one session at a time and partitioned by session. The rest of this page is in Korean.
+
 ## 크기
 
 2026-12-13 기준이고, 대시보드의 [데이터 화면](https://f1.wookie.me/data)이 디스크에서 직접 센 값입니다.
@@ -42,6 +44,17 @@ OpenF1 API ──f1-collect──▶ bronze (JSON)
 | `replay`는 실제 출발 10초 전부터 저장하고, 화면은 3초 전부터 보여 줍니다 | 출발 순간이 아니라 그 직전부터 보이게 합니다 |
 | `telemetry`와 `replay`는 세션 하나씩 만들고, 이미 만든 세션은 건너뜁니다 | 한 번에 올리기엔 크고, 새 경주만 추가할 수 있어야 합니다. 파티션 덮어쓰기를 dynamic으로 두어 한 세션을 다시 만들어도 다른 세션이 지워지지 않습니다 |
 | `lap_positions`는 트랙 위의 순서이고, 공식 결과는 silver `session_result`입니다 | 페널티가 반영된 결과와 실제로 달린 순서는 다릅니다 |
+
+## 걸린 시간
+
+2026-12-13에 집 서버(미니 PC 한 대, 논리 코어 12개, 메모리 약 14 GB)에서 `f1-silver telemetry`로 세션 하나씩 다시 만들어 잰 값입니다. Spark는 `local[8]`, 드라이버 메모리 3 GB입니다.
+
+| 세션 | 원본 JSON | 만든 줄 | 시간 |
+|---|---|---|---|
+| 레이스 하나 (2026 아부다비) | 213 MB (`car_data` 120 MB + `location` 93 MB) | 788,260줄, parquet 15 MB | 8초 |
+| 예선 하나 (같은 주말) | 115 MB | 430,870줄, parquet 5 MB | 6초 |
+
+Spark를 막 띄운 첫 세션은 13초가 걸렸습니다. 234개 세션 전체를 처음부터 다시 만드는 시간은 재지 않았습니다.
 
 ## 코드
 
@@ -85,7 +98,8 @@ Spark는 한 대에서 `local[8]`로 돌립니다.
 ## 테스트
 
 ```bash
-uv run pytest -q -m "not live"
+uv run pytest -q -m "not live and not spark"
+uv run pytest -q -m spark    # telemetry 규칙. Spark를 띄우므로 Java가 필요하고 10초쯤 걸립니다
 cd web && npx tsc --noEmit && npx vitest run
 ```
 

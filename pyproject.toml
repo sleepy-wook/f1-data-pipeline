@@ -32,4 +32,7 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
-markers = ["live: checks a session f1-collect has put in bronze (run after collecting)"]
+markers = [
+    "live: checks a session f1-collect has put in bronze (run after collecting)",
+    "spark: starts Spark (needs Java; about 20 s)",
+]
