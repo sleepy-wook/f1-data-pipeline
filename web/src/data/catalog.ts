@@ -5,8 +5,13 @@ export type Column = { name: string; type: string };
 export type TableInfo = { name: string; files: number; bytes: number; rows?: number; partitions?: number; columns?: Column[] };
 export type LayerInfo = { layer: Layer; tables: TableInfo[] };
 
-/** `from` names tables of the layer before, or of the same layer when written "gold.sessions". */
+/**
+ * `from` names tables of the layer before, or of the same layer when written "gold.sessions".
+ * `screens` are the screens the API answers straight from this table.
+ */
 export type Note = { what: string; from?: string[]; screens?: string[]; direct?: string };
+
+export const SCREENS = ["그랑프리 리뷰", "드라이버 비교", "시즌"];
 
 export const LAYERS: Record<Layer, { title: string; rules: string[] }> = {
   bronze: {
@@ -38,7 +43,7 @@ export const LAYERS: Record<Layer, { title: string; rules: string[] }> = {
 export const NOTES: Record<Layer, Record<string, Note>> = {
   bronze: {
     sessions: { what: "세션 목록과 일정. 연습, 예선, 스프린트, 결선" },
-    meetings: { what: "그랑프리 주말. 이름, 국기와 서킷 그림의 주소", direct: "API가 직접 읽음 (silver 표는 아직 없음)" },
+    meetings: { what: "그랑프리 주말. 이름, 국기와 서킷 그림의 주소", direct: "API가 직접 읽음 (silver 표는 아직 없음)", screens: ["그랑프리 리뷰", "드라이버 비교"] },
     drivers: { what: "세션별 드라이버. 이름, 팀, 팀 색, 사진 주소" },
     car_data: { what: "차의 속도, 기어, RPM. 1초에 서너 번" },
     location: { what: "차의 x, y 좌표. 1초에 서너 번" },
@@ -47,17 +52,17 @@ export const NOTES: Record<Layer, Record<string, Note>> = {
     race_control: { what: "레이스 컨트롤 메시지. 깃발, 세이프티 카, 페널티" },
     session_result: { what: "세션의 최종 결과" },
     intervals: { what: "앞차, 선두와의 시간 차" },
-    pit: { what: "피트 스톱" },
+    pit: { what: "피트 스톱. 피트 레인을 나간 시각과 머문 시간", direct: "API가 직접 읽음 (silver 표는 아직 없음)", screens: ["그랑프리 리뷰"] },
     weather: { what: "날씨" },
     championship_drivers: { what: "드라이버 챔피언십 순위" },
     championship_teams: { what: "팀 챔피언십 순위" },
   },
   silver: {
-    sessions: { what: "세션마다 한 줄. 날짜를 TIMESTAMP로", from: ["sessions"] },
-    drivers: { what: "세션과 드라이버마다 한 줄. 이름, 팀, 팀 색", from: ["drivers"] },
+    sessions: { what: "세션마다 한 줄. 날짜를 TIMESTAMP로", from: ["sessions"], screens: ["그랑프리 리뷰", "드라이버 비교", "시즌"] },
+    drivers: { what: "세션과 드라이버마다 한 줄. 이름, 팀, 팀 색", from: ["drivers"], screens: ["그랑프리 리뷰", "드라이버 비교", "시즌"] },
     position: { what: "순위가 유지된 구간마다 한 줄. 다음 변화 시각을 LEAD로 붙여 구간으로 만듦", from: ["position"] },
     race_control: { what: "메시지마다 한 줄. 랩 번호만 다른 중복은 합침", from: ["race_control"] },
-    session_result: { what: "세션과 차마다 한 줄. 예선의 Q1, Q2, Q3처럼 모양이 섞인 열을 나눔", from: ["session_result"] },
+    session_result: { what: "세션과 차마다 한 줄. 예선의 Q1, Q2, Q3처럼 모양이 섞인 열을 나눔", from: ["session_result"], screens: ["그랑프리 리뷰"] },
     laps: { what: "세션, 차, 랩마다 한 줄", from: ["laps"] },
     telemetry: { what: "세션, 차, 0.25초마다 한 줄. 속도, 기어, 좌표를 한 격자에", from: ["car_data", "location", "sessions"] },
   },
@@ -118,6 +123,38 @@ export function readers(layer: Layer, name: string): string[] {
     for (const [table, note] of Object.entries(NOTES[next])) if (note.from?.includes(name)) found.push(`${next}.${table}`);
   }
   for (const [table, note] of Object.entries(NOTES[layer])) if (note.from?.includes(`${layer}.${name}`)) found.push(`${layer}.${table}`);
+  return found;
+}
+
+/** Every arrow of the map: table to the table built from it, and table to the screen that reads it. Ids are "silver.telemetry", "screen.시즌". */
+export function arrows(): [string, string][] {
+  const out: [string, string][] = [];
+  const before: Record<Layer, Layer | null> = { bronze: null, silver: "bronze", gold: "silver" };
+  for (const layer of ["bronze", "silver", "gold"] as const) {
+    for (const [table, note] of Object.entries(NOTES[layer])) {
+      for (const source of note.from ?? []) out.push([source.includes(".") ? source : `${before[layer]}.${source}`, `${layer}.${table}`]);
+      for (const screen of note.screens ?? []) out.push([`${layer}.${table}`, `screen.${screen}`]);
+    }
+  }
+  return out;
+}
+
+/** `id` with everything it is built from and everything built from it, however many steps away. */
+export function path(id: string, all: [string, string][] = arrows()): Set<string> {
+  const found = new Set([id]);
+  for (const forward of [true, false]) {
+    const queue = [id];
+    while (queue.length) {
+      const at = queue.pop()!;
+      for (const [a, b] of all) {
+        const next = forward ? (a === at ? b : null) : b === at ? a : null;
+        if (next && !found.has(next)) {
+          found.add(next);
+          queue.push(next);
+        }
+      }
+    }
+  }
   return found;
 }
 

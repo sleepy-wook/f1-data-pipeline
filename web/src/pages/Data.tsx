@@ -1,5 +1,7 @@
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { type Layer, type LayerInfo, type TableInfo, LAYERS, NOTES, count, readers, size } from "../data/catalog";
+import { type Layer, type LayerInfo, type TableInfo, LAYERS, NOTES, count, path, readers, size } from "../data/catalog";
+import { Lineage } from "../data/Lineage";
 import { useApi } from "../useApi";
 
 const ORDER: Layer[] = ["bronze", "silver", "gold"];
@@ -11,6 +13,14 @@ export function Data() {
   const [params, setParams] = useSearchParams();
   const layer = ORDER.find((name) => name === params.get("layer")) ?? "bronze";
   const setLayer = (name: Layer) => setParams({ layer: name }, { replace: true });
+  const [picked, setPicked] = useState<string | null>(null);
+  const reach = useMemo(() => (picked ? path(picked) : null), [picked]);
+  // picking a table also shows its layer below
+  const pick = (id: string | null) => {
+    setPicked(id);
+    const own = ORDER.find((name) => id?.startsWith(`${name}.`));
+    if (own) setLayer(own);
+  };
   if (catalog.error) return <p role="alert">데이터 목록을 불러오지 못했어요 ({catalog.error})</p>;
   if (!catalog.data) return <p className="status">불러오는 중…</p>;
   const tables = (name: Layer) => catalog.data?.find((entry) => entry.layer === name)?.tables ?? [];
@@ -19,35 +29,16 @@ export function Data() {
     <section className="data">
       <header className="event">
         <h1>데이터</h1>
-        <p className="subtitle">OpenF1에서 받은 기록이 세 단계를 거쳐 화면까지 와요. 단계를 누르면 그 안의 표가 나와요.</p>
+        <p className="subtitle">OpenF1 API에서 받은 기록이 세 단계를 거쳐 화면까지 와요.</p>
       </header>
-      <ol className="flow" aria-label="데이터가 흐르는 순서">
-        <li className="end">
-          <b>OpenF1 API</b>
-          <span>2023년부터의 세션 기록</span>
-        </li>
-        {ORDER.map((name) => {
-          const all = tables(name);
-          const total = all.reduce((sum, t) => sum + t.bytes, 0);
-          const rows = all.reduce((sum, t) => sum + (t.rows ?? 0), 0);
-          return (
-            <li key={name}>
-              <button type="button" aria-pressed={name === layer} onClick={() => setLayer(name)}>
-                <b>{name}</b>
-                <span>{LAYERS[name].title}</span>
-                <span className="figures">
-                  {name === "bronze" ? `자료 ${all.length}종` : `표 ${all.length}개`} · {size(total)}
-                  {rows > 0 && <> · {count(rows)}줄</>}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-        <li className="end">
-          <b>화면</b>
-          <span>그랑프리 리뷰, 드라이버 비교, 시즌</span>
-        </li>
-      </ol>
+      <Lineage catalog={catalog.data} layer={layer} onLayer={setLayer} picked={picked} onPick={pick} />
+      <p className="lineage-note" role="status">
+        {reach
+          ? `${picked!.replace("screen.", "화면 ")}: 이어진 표 ${[...reach].filter((id) => id !== picked && !id.startsWith("screen.")).length}개${
+              picked!.startsWith("screen.") ? "" : ` · 닿는 화면 ${[...reach].filter((id) => id.startsWith("screen.")).map((id) => id.slice(7)).join(", ") || "없음"}`
+            }`
+          : "상자를 누르면 그 표가 무엇으로 만들어지고 어디에 쓰이는지 길이 밝아져요. 단계 이름을 누르면 아래에 그 단계의 표가 나와요."}
+      </p>
 
       <h2>
         {layer} <span className="hint">{LAYERS[layer].title}</span>
@@ -59,14 +50,14 @@ export function Data() {
       </ul>
       <ul className="tables">
         {shown.map((table) => (
-          <Row key={`${layer}.${table.name}`} layer={layer} table={table} />
+          <Row key={`${layer}.${table.name}`} layer={layer} table={table} picked={picked === `${layer}.${table.name}`} />
         ))}
       </ul>
     </section>
   );
 }
 
-function Row({ layer, table }: { layer: Layer; table: TableInfo }) {
+function Row({ layer, table, picked }: { layer: Layer; table: TableInfo; picked: boolean }) {
   const note = NOTES[layer][table.name];
   const next = readers(layer, table.name);
   const before = layer === "silver" ? "bronze" : "silver";
@@ -117,14 +108,14 @@ function Row({ layer, table }: { layer: Layer; table: TableInfo }) {
   );
   if (!table.columns) {
     return (
-      <li>
+      <li className={picked ? "picked" : undefined}>
         <div className="head">{head}</div>
         {links}
       </li>
     );
   }
   return (
-    <li>
+    <li className={picked ? "picked" : undefined}>
       <details>
         <summary className="head">{head}</summary>
         <ul className="columns" aria-label={`${table.name}의 열`}>

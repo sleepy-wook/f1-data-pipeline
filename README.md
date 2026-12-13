@@ -20,15 +20,9 @@ OpenF1이 공개하는 F1 세션 기록을 받아 PySpark로 bronze → silver �
 
 ## 흐름
 
-```
-OpenF1 API ──f1-collect──▶ bronze (JSON)
-                             │  f1-silver (PySpark)
-                             ▼
-                           silver (parquet)
-                             │  f1-gold (PySpark)
-                             ▼
-                           gold (parquet) ──DuckDB──▶ FastAPI ──▶ React 화면
-```
+![OpenF1 API에서 bronze, silver, gold를 거쳐 화면까지 가는 흐름](docs/pipeline.svg)
+
+단계마다 명령이 하나씩 있습니다: `f1-collect`(받기), `f1-silver`와 `f1-gold`(PySpark), `f1-api`(DuckDB로 읽어 화면에 답하기). 표 하나하나가 어디서 와서 어디에 쓰이는지는 [데이터 화면](https://f1.wookie.me/data)에서 눌러 볼 수 있습니다.
 
 - **bronze**: 요청 하나에 파일 하나. 응답을 고치지 않고 저장해서, 다시 받지 않고도 silver를 몇 번이든 새로 만들 수 있습니다. 세션 단위 자료는 세션마다 파일 하나, `car_data`와 `location`은 세션과 드라이버마다 파일 하나입니다.
 - **silver**: 정수와 시각의 타입을 맞추고(시각은 모두 UTC), 다른 날의 기록이 섞인 줄을 버립니다. `telemetry`는 차의 속도·기어(`car_data`)와 좌표(`location`)를 0.25초 간격의 한 표로 합친 것이고 `session_key`로 파티션합니다.
