@@ -158,6 +158,45 @@ export function path(id: string, all: [string, string][] = arrows()): Set<string
   return found;
 }
 
+export type Sample = { source: string | null; session_key?: number | null; total: number; rows: Record<string, unknown>[] };
+type Raw = Record<string, unknown> | null;
+export type Journey = {
+  session: { session_key: number; year: number; meeting_name: string | null; location: string; session_name: string };
+  driver: { driver_number: number; full_name?: string; team_colour?: string | null };
+  t: string;
+  bronze: Record<"car_data" | "location", { before: Raw; after: Raw }>;
+  silver: Record<string, unknown> | null;
+  gold: Record<string, unknown>;
+};
+
+/** A table time as the API sends it ("2026-12-06T13:47:19.750000", UTC) or an OpenF1 date, in milliseconds. */
+export function millis(text: string): number {
+  return Date.parse(/[zZ]|[+-]\d\d:\d\d$/.test(text) ? text : `${text}Z`);
+}
+
+/** A value of a row as text: times without the T and the spare zeros, long decimals cut to three places. */
+export function shown(value: unknown): string {
+  if (value === null || value === undefined) return "NULL";
+  if (typeof value === "number") return Number.isInteger(value) ? String(value) : String(Math.round(value * 1000) / 1000);
+  if (typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/.test(value)) {
+    const [day, rest] = value.split("T");
+    const [, clock, fraction = "", zone = ""] = /^([\d:]+)(?:\.(\d+))?(.*)$/.exec(rest ?? "")!;
+    const ms = fraction.slice(0, 3).replace(/0+$/, "");
+    return `${day} ${clock}${ms ? `.${ms.padEnd(3, "0")}` : ""}${zone}`;
+  }
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+/** The value halfway rule of silver: between two raw records, by the share of time passed. Null when either side is missing. */
+export function between(before: Raw, after: Raw, field: string, t: string): { a: number; b: number; share: number; value: number } | null {
+  const a = before?.[field];
+  const b = after?.[field];
+  if (typeof a !== "number" || typeof b !== "number" || !before?.date || !after?.date) return null;
+  const t0 = millis(String(before.date));
+  const share = (millis(t) - t0) / (millis(String(after.date)) - t0);
+  return { a, b, share, value: a + (b - a) * share };
+}
+
 export function size(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;
   if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`;

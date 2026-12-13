@@ -14,6 +14,7 @@ import argparse
 import gzip
 import json
 import os
+from datetime import UTC, datetime
 from functools import lru_cache
 from pathlib import Path
 
@@ -360,6 +361,130 @@ def catalog_now() -> list[dict]:
 def catalog() -> list[dict]:
     """Every table of every layer: bronze as files and bytes; silver and gold also with rows and columns."""
     return catalog_now()
+
+
+def session_number(path: Path) -> int:
+    digits = "".join(c for c in path.stem if c.isdigit())
+    return int(digits) if digits else -1
+
+
+def records(file: Path) -> list[dict]:
+    """A collected file as OpenF1 sent it: a list of records."""
+    return json.loads(file.read_text(encoding="utf-8"))
+
+
+def moment(text: str) -> datetime:
+    """An OpenF1 date as a UTC time without a zone, the way the parquet tables hold it."""
+    return datetime.fromisoformat(text).astimezone(UTC).replace(tzinfo=None)
+
+
+def around(file: Path, t: datetime) -> dict:
+    """The last record of `file` at or before `t` and the first one after it."""
+    dated = sorted((r for r in records(file) if r.get("date")), key=lambda r: moment(r["date"]))
+    after = next((i for i, r in enumerate(dated) if moment(r["date"]) > t), len(dated))
+    return {"before": dated[after - 1] if after else None, "after": dated[after] if after < len(dated) else None}
+
+
+@lru_cache(maxsize=1)
+def journey_now() -> dict:
+    session = next(
+        (s for s in list_sessions() if s["session_type"] == "Race" and s["has_location"]), None
+    )
+    if session is None:
+        raise HTTPException(404, "no race with positions to follow")
+    key = session["session_key"]
+    middle = session["start_time"] + (session["end_time"] - session["start_time"]) / 2
+    gold = rows(
+        f"""SELECT * FROM {table("gold", "replay", key)}
+            WHERE position = 1 AND x IS NOT NULL AND speed > 0
+            ORDER BY abs(epoch(t) - epoch(?::TIMESTAMP)) LIMIT 1""",
+        [middle],
+    )
+    if not gold:
+        raise HTTPException(404, f"session {key} has no replay row to follow")
+    (gold,) = gold
+    number, t = gold["driver_number"], gold["t"]
+    silver = rows(
+        f"SELECT * FROM {table('silver', 'telemetry', key)} WHERE driver_number = ? AND t = ?",
+        [number, t],
+    )
+    driver = rows(
+        f"""SELECT driver_number, name_acronym, full_name, team_name, team_colour
+            FROM {table("silver", "drivers")} WHERE session_key = ? AND driver_number = ?""",
+        [key, number],
+    )
+    bronze = {}
+    for kind in ("car_data", "location"):
+        file = data_root() / "bronze" / kind / f"session_{key}" / f"driver_{number}.json"
+        bronze[kind] = around(file, t) if file.is_file() else {"before": None, "after": None}
+    return {
+        "session": session,
+        "driver": driver[0] if driver else {"driver_number": number},
+        "t": t,
+        "bronze": bronze,
+        "silver": silver[0] if silver else None,
+        "gold": gold,
+    }
+
+
+@app.get("/api/catalog/journey")
+def journey() -> dict:
+    """One moment of one car in every layer: the raw records around it, its telemetry row, its replay row.
+
+    The moment is the leader of the newest race, halfway through it.
+    """
+    return journey_now()
+
+
+SAMPLE_ROWS = {"bronze": 3, "silver": 5, "gold": 5}
+
+
+@lru_cache(maxsize=64)
+def sample_now(layer: str, name: str) -> dict:
+    root = data_root()
+    folder = root / layer / name
+    if layer not in SAMPLE_ROWS or name not in {d.name for d in (root / layer).glob("*") if d.is_dir()}:
+        raise HTTPException(404, f"no such table: {layer}.{name}")
+    newest = next((s["session_key"] for s in list_sessions() if s["session_type"] == "Race"), None)
+    take = SAMPLE_ROWS[layer]
+    if layer == "bronze":
+        files = sorted(folder.rglob("*.json"), key=lambda f: (session_number(f.parent), session_number(f)))
+        own = [f for f in files if f"session_{newest}" in (f.stem, f.parent.name)]
+        file = own[0] if own else (files[-1] if files else None)
+        found = records(file) if file else []
+        start = max(0, len(found) // 2 - take // 2)
+        return {
+            "source": file.relative_to(root).as_posix() if file else None,
+            "total": len(found),
+            "rows": found[start : start + take],
+        }
+    part = folder / f"session_key={newest}"
+    source = table(layer, name)
+    names = {c["column_name"] for c in rows(f"DESCRIBE SELECT * FROM {source}")}
+    where = ""
+    if (
+        newest is not None
+        and "session_key" in names
+        and rows(f"SELECT 1 FROM {source} WHERE session_key = {int(newest)} LIMIT 1")
+    ):
+        where = f" WHERE session_key = {int(newest)}"
+    total = rows(f"SELECT count(*) AS n FROM {source}{where}")[0]["n"]
+    start = max(0, total // 2 - take // 2)
+    return {
+        "source": f"{layer}/{name}" + (f"/session_key={newest}" if part.is_dir() else ""),
+        "session_key": newest if where or part.is_dir() else None,
+        "total": total,
+        "rows": rows(f"SELECT * FROM {source}{where} LIMIT {take} OFFSET {start}"),
+    }
+
+
+@app.get("/api/catalog/sample/{layer}/{name}")
+def sample(layer: str, name: str) -> dict:
+    """A few real rows from the middle of one table, from the newest race where the table has it.
+
+    Bronze answers with records as OpenF1 sent them; silver and gold with parquet rows.
+    """
+    return sample_now(layer, name)
 
 
 def serve_web(folder: Path) -> None:

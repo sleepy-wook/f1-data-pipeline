@@ -108,6 +108,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setenv("F1_DATA", str(tmp_path))
     api.replay_packed.cache_clear()
     api.catalog_now.cache_clear()
+    api.journey_now.cache_clear()
+    api.sample_now.cache_clear()
     return TestClient(api.app)
 
 
@@ -206,6 +208,36 @@ def test_catalog_lists_each_layer_with_what_is_on_disk(client):
     assert (replay["rows"], replay["partitions"], replay["files"]) == (5, 1, 1)
     assert {"name": "session_key", "type": "BIGINT"} in replay["columns"]
     assert {"name": "x", "type": "DOUBLE"} in replay["columns"]
+
+
+def test_one_moment_is_followed_from_the_raw_records_to_the_replay_row(client, tmp_path):
+    at = lambda s: f"{(START + timedelta(seconds=s)).isoformat()}+00:00"
+    folder = tmp_path / "bronze" / "car_data" / "session_7"
+    folder.mkdir(parents=True)
+    (folder / "driver_1.json").write_text(
+        f'[{{"date": "{at(0.1)}", "speed": 104}}, {{"date": "{at(-0.3)}", "speed": 90}}, {{"date": "{at(-0.1)}", "speed": 96}}]'
+    )
+    write(
+        tmp_path / "silver" / "telemetry" / "session_key=7",
+        f"SELECT 1 AS driver_number, TIMESTAMP '{START}' AS t, 100.0::DOUBLE AS speed, 3 AS n_gear, 30.0::DOUBLE AS x, 5.0::DOUBLE AS y",
+    )
+    one = client.get("/api/catalog/journey").json()
+    # the leader's replay row nearest the middle of the race, and the same car and time everywhere else
+    assert (one["gold"]["driver_number"], one["gold"]["x"], one["driver"]["name_acronym"]) == (1, 30.0, "NOR")
+    assert one["silver"]["speed"] == 100.0
+    assert [one["bronze"]["car_data"][side]["speed"] for side in ("before", "after")] == [96, 104]
+    assert one["bronze"]["location"] == {"before": None, "after": None}  # not collected: nothing invented
+
+
+def test_a_table_shows_real_rows_and_only_tables_that_exist(client, tmp_path):
+    raw = client.get("/api/catalog/sample/bronze/pit").json()
+    assert (raw["source"], raw["total"]) == ("bronze/pit/session_7.json", 2)
+    assert raw["rows"][0]["lane_duration"] == 20.5  # as collected, not reshaped
+    replay = client.get("/api/catalog/sample/gold/replay").json()
+    assert (replay["source"], replay["total"], len(replay["rows"])) == ("gold/replay/session_key=7", 5, 5)
+    assert client.get("/api/catalog/sample/gold/season_summary").json()["rows"][0]["name_acronym"] == "NOR"
+    assert client.get("/api/catalog/sample/gold/nothing").status_code == 404
+    assert client.get("/api/catalog/sample/secret/replay").status_code == 404
 
 
 def test_the_built_dashboard_is_served_beside_the_api(client, tmp_path):

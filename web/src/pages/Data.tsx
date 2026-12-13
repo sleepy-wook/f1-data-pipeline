@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { type Layer, type LayerInfo, type TableInfo, LAYERS, NOTES, count, path, readers, size } from "../data/catalog";
+import { type Journey as Moment, type Layer, type LayerInfo, type Sample, type TableInfo, LAYERS, NOTES, count, path, readers, shown, size } from "../data/catalog";
+import { Journey } from "../data/Journey";
 import { Lineage } from "../data/Lineage";
 import { useApi } from "../useApi";
 
@@ -9,6 +10,7 @@ const ORDER: Layer[] = ["bronze", "silver", "gold"];
 /** How the data gets from OpenF1 to the screens: the three layers, and every table in the one that is picked. */
 export function Data() {
   const catalog = useApi<LayerInfo[]>("/catalog");
+  const moment = useApi<Moment>("/catalog/journey");
   // the picked layer lives in the address, so the first screen can link straight to one
   const [params, setParams] = useSearchParams();
   const layer = ORDER.find((name) => name === params.get("layer")) ?? "bronze";
@@ -40,6 +42,8 @@ export function Data() {
           : "상자를 누르면 그 표가 무엇으로 만들어지고 어디에 쓰이는지 길이 밝아져요. 단계 이름을 누르면 아래에 그 단계의 표가 나와요."}
       </p>
 
+      {moment.data && <Journey moment={moment.data} catalog={catalog.data} />}
+
       <h2>
         {layer} <span className="hint">{LAYERS[layer].title}</span>
       </h2>
@@ -57,7 +61,52 @@ export function Data() {
   );
 }
 
+/** A few real rows of one table, fetched when its row is opened. */
+function Rows({ layer, name }: { layer: Layer; name: string }) {
+  const sample = useApi<Sample>(`/catalog/sample/${layer}/${name}`);
+  if (sample.error) return <p className="sample-note">실제 줄을 불러오지 못했어요 ({sample.error})</p>;
+  if (!sample.data) return <p className="sample-note">불러오는 중…</p>;
+  const { source, total, rows, session_key } = sample.data;
+  if (!rows.length) return <p className="sample-note">{source ?? name}: 줄이 없어요</p>;
+  const names = Object.keys(rows[0] ?? {});
+  return (
+    <figure className="sample">
+      <figcaption>
+        <code>{source}</code>
+        {layer === "bronze" ? ` 기록 ${count(total)}개 중 가운데 ${rows.length}개, 받은 그대로` : ` ${session_key ? `세션 ${session_key}의 ` : ""}${count(total)}줄 중 가운데 ${rows.length}줄`}
+      </figcaption>
+      {layer === "bronze" ? (
+        <pre tabIndex={0}>{JSON.stringify(rows, null, 2)}</pre>
+      ) : (
+        <div className="scroll" tabIndex={0}>
+          <table>
+            <thead>
+              <tr>
+                {names.map((column) => (
+                  <th key={column}>{column}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, i) => (
+                <tr key={i}>
+                  {names.map((column) => (
+                    <td key={column} className={row[column] === null ? "none" : undefined}>
+                      {shown(row[column])}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </figure>
+  );
+}
+
 function Row({ layer, table, picked }: { layer: Layer; table: TableInfo; picked: boolean }) {
+  const [open, setOpen] = useState(false);
   const note = NOTES[layer][table.name];
   const next = readers(layer, table.name);
   const before = layer === "silver" ? "bronze" : "silver";
@@ -106,26 +155,21 @@ function Row({ layer, table, picked }: { layer: Layer; table: TableInfo; picked:
       )}
     </p>
   );
-  if (!table.columns) {
-    return (
-      <li className={picked ? "picked" : undefined}>
-        <div className="head">{head}</div>
-        {links}
-      </li>
-    );
-  }
   return (
     <li className={picked ? "picked" : undefined}>
-      <details>
+      <details onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="head">{head}</summary>
-        <ul className="columns" aria-label={`${table.name}의 열`}>
-          {table.columns.map((column) => (
-            <li key={column.name}>
-              <code>{column.name}</code>
-              <span>{column.type}</span>
-            </li>
-          ))}
-        </ul>
+        {table.columns && (
+          <ul className="columns" aria-label={`${table.name}의 열`}>
+            {table.columns.map((column) => (
+              <li key={column.name}>
+                <code>{column.name}</code>
+                <span>{column.type}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {open && <Rows layer={layer} name={table.name} />}
       </details>
       {links}
     </li>
