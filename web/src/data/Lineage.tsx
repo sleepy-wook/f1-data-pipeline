@@ -78,6 +78,7 @@ export function Lineage({ catalog, layer, onLayer, picked, onPick }: Props) {
 
   return (
     <div className="lineage">
+      <p className="lineage-wide">지도가 화면보다 넓어요. 옆으로 밀어서 보세요 →</p>
       <div className="lineage-inner">
         <div className="lineage-heads">
           {(["bronze", "silver", "gold"] as const).map((name) => (
