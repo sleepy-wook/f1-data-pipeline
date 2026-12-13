@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { type Layer, type LayerInfo, type TableInfo, LAYERS, NOTES, count, readers, size } from "../data/catalog";
 import { useApi } from "../useApi";
 
@@ -7,7 +7,10 @@ const ORDER: Layer[] = ["bronze", "silver", "gold"];
 /** How the data gets from OpenF1 to the screens: the three layers, and every table in the one that is picked. */
 export function Data() {
   const catalog = useApi<LayerInfo[]>("/catalog");
-  const [layer, setLayer] = useState<Layer>("bronze");
+  // the picked layer lives in the address, so the first screen can link straight to one
+  const [params, setParams] = useSearchParams();
+  const layer = ORDER.find((name) => name === params.get("layer")) ?? "bronze";
+  const setLayer = (name: Layer) => setParams({ layer: name }, { replace: true });
   if (catalog.error) return <p role="alert">데이터 목록을 불러오지 못했어요 ({catalog.error})</p>;
   if (!catalog.data) return <p className="status">불러오는 중…</p>;
   const tables = (name: Layer) => catalog.data?.find((entry) => entry.layer === name)?.tables ?? [];

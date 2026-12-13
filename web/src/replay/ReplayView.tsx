@@ -96,6 +96,22 @@ export function ReplayView({ session, replay: received, outline, clock, chosen }
   );
 }
 
+/** The circuit alone, with no cars: the same picture the replay is drawn on. */
+export function CircuitPicture({ outline }: { outline: Point[] }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const track = useMemo(() => makeTrack(outline), [outline]);
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const draw = () => drawCircuit(canvas, track, [], null, {});
+    draw();
+    const watch = new ResizeObserver(draw);
+    watch.observe(canvas);
+    return () => watch.disconnect();
+  }, [track]);
+  return <canvas ref={canvasRef} className="view" aria-hidden="true" />;
+}
+
 /** Draw one moment. The circuit is turned a quarter when that lets it fill more of the canvas. */
 function drawCircuit(canvas: HTMLCanvasElement, track: Track, dots: Dot[], target: string | null, drivers: Record<string, Driver>): void {
   const w = canvas.clientWidth;

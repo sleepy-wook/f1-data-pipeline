@@ -36,7 +36,7 @@ figure { margin: 0; }
 .topbar { position: sticky; top: 0; z-index: 10; background: var(--bg); border-bottom: 1px solid var(--line); }
 .topbar-in, .shell { max-width: 1320px; margin: 0 auto; padding-left: 24px; padding-right: 24px; }
 .topbar-in { display: flex; align-items: stretch; gap: 0 32px; flex-wrap: wrap; }
-.brand { display: flex; align-items: center; font-weight: 700; font-size: 15px; }
+.brand { display: flex; text-decoration: none; align-items: center; font-weight: 700; font-size: 15px; }
 .brand i { font-style: normal; color: var(--muted); font-weight: 400; margin-left: 8px; }
 .tabs { display: flex; gap: 24px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
 .tabs a { display: flex; align-items: center; min-height: 48px; color: var(--muted); text-decoration: none; white-space: nowrap; font-size: 14px; border-bottom: 2px solid transparent; }
@@ -182,17 +182,44 @@ input[type="range"] { accent-color: var(--text); min-height: var(--control); mar
 .points-race .value { font-variant-numeric: tabular-nums; flex: 0 0 auto; }
 .points-race .transport { padding: 8px 0; border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
 
+/* first screen: what this is, three figures, the four screens, how it was built */
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 24px 48px; align-items: center; }
+.hero:not(:has(figure)) { grid-template-columns: minmax(0, 1fr); }
+.hero h1 { font-size: 40px; }
+.hero a { display: block; text-decoration: none; }
+.hero .stage { transition: border-color 0.12s; }
+.hero a:hover .stage { border-color: var(--mark); }
+.hero figcaption { display: flex; flex-wrap: wrap; gap: 0 12px; margin-top: 8px; font-size: 13px; color: var(--muted); }
+.hero figcaption b { font-weight: 600; color: var(--text); }
+.home .lead { max-width: 720px; margin: 16px 0 0; font-size: 17px; line-height: 1.6; color: var(--muted); }
+.home h2 { margin-top: 48px; padding-bottom: 12px; }
+.home .numbers { margin: 32px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line-strong); border-bottom: 1px solid var(--line); }
+.home .numbers > div { padding: 16px 24px; border-left: 1px solid var(--line); }
+.home .numbers > div:first-child { padding-left: 0; border-left: 0; }
+.home .numbers dt { font-size: 13px; color: var(--muted); }
+.home .numbers dd { margin: 0; }
+.home .numbers .value { font-size: 40px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home .numbers .note { font-size: 13px; color: var(--muted); }
+.doors { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line-strong); }
+.doors a { display: grid; grid-template-columns: 192px minmax(0, 1fr); gap: 4px 20px; align-items: baseline; padding: 12px 0; text-decoration: none; border-bottom: 1px solid var(--line); transition: background 0.12s; }
+.doors a:hover { background: var(--raised); }
+.doors a:hover b { color: var(--mark); }
+.doors b { font-size: 16px; font-weight: 600; }
+.doors span { font-size: 14px; color: var(--muted); }
+.home .flow { margin-bottom: 16px; }
+.tools { margin: 0; font-size: 13px; color: var(--muted); }
+
 /* data: the pipeline as a row of steps, then the tables of the step that is picked */
 .flow { list-style: none; margin: 0 0 32px; padding: 0; display: grid; grid-template-columns: 0.8fr 1fr 1fr 1fr 0.8fr; gap: 24px; }
 .flow > li { position: relative; display: flex; min-width: 0; }
 .flow > li + li::before { content: "→"; position: absolute; left: -19px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; }
-.flow .end, .flow button { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 3px; text-align: left; font-size: 13px; color: var(--muted); min-width: 0; }
+.flow .end, .flow button, .flow a { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 3px; text-align: left; font-size: 13px; color: var(--muted); min-width: 0; }
 .flow .end { border-style: dashed; }
-.flow button { background: var(--raised); border-color: var(--line-strong); height: auto; }
-.flow button:hover { border-color: var(--muted); }
+.flow button, .flow a { background: var(--raised); border-color: var(--line-strong); height: auto; text-decoration: none; }
+.flow button:hover, .flow a:hover { border-color: var(--muted); }
 .flow button[aria-pressed="true"] { border-color: var(--mark); box-shadow: inset 0 2px 0 var(--mark); }
 .flow b { color: var(--text); font-size: 16px; font-weight: 600; }
-.flow button b { text-transform: capitalize; }
+.flow button b, .flow a b { text-transform: capitalize; }
 .flow .figures { margin-top: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
 .data h2 { text-transform: capitalize; }
 .rules { margin: 8px 0 20px; padding-left: 20px; color: var(--muted); font-size: 14px; line-height: 1.7; max-width: 860px; }
@@ -220,13 +247,13 @@ input[type="range"] { accent-color: var(--text); min-height: var(--control); mar
 @media (max-width: 1000px) {
   .flow { grid-template-columns: 1fr; gap: 20px; }
   .flow > li + li::before { content: "↓"; left: 16px; top: -20px; transform: none; }
-  .flow .end, .flow button { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 16px; }
+  .flow .end, .flow button, .flow a { flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 8px 16px; }
   .flow .figures { margin-top: 0; flex-basis: 100%; }
   .tables .head { grid-template-columns: minmax(0, 1fr) auto; }
   .tables .what { grid-column: 1 / -1; grid-row: 2; }
   .tables .links, .tables .columns { padding-left: 0; margin-left: 0; }
   .tables .columns { padding: 12px; }
-  .watch, .compare-grid, .season-top { grid-template-columns: minmax(0, 1fr); }
+  .watch, .compare-grid, .season-top, .hero { grid-template-columns: minmax(0, 1fr); }
   .watch .standings { font-size: 14px; }
   .watch .standings .team { max-width: none; }
 }
@@ -240,6 +267,12 @@ input[type="range"] { accent-color: var(--text); min-height: var(--control); mar
   .lap-card:nth-child(odd) { padding-left: 0; border-left: 0; }
   .points-race .name { flex-basis: 84px; }
   .leaders { grid-template-columns: minmax(0, 1fr); }
+  .home .numbers, .doors a { grid-template-columns: minmax(0, 1fr); }
+  .hero h1 { font-size: 28px; }
+  .home .numbers > div { padding: 12px 0; border-left: 0; border-top: 1px solid var(--line); }
+  .home .numbers > div:first-child { border-top: 0; }
+  .home .numbers .value { font-size: 32px; }
+  .home .lead { font-size: 16px; }
   .leaders > div:nth-last-child(2) { border-bottom: 1px solid var(--line); }
   .champion .who { font-size: 26px; }
   .picker select:not(.year) { flex: 1 1 200px; }
