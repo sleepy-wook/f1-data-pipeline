@@ -37,7 +37,6 @@ function Year({ year }: { year: number }) {
   return (
     <>
       <header className="event">
-        <p className="kicker">드라이버 챔피언십</p>
         <h1>{year} 시즌</h1>
         <p className="subtitle">수집한 경주와 스프린트 결과로 계산한 값이에요. 공식 기록과 다를 수 있어요.</p>
       </header>

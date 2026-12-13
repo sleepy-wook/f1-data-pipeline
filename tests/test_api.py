@@ -97,6 +97,7 @@ def client(tmp_path, monkeypatch):
     )
     monkeypatch.setenv("F1_DATA", str(tmp_path))
     api.replay_packed.cache_clear()
+    api.catalog_now.cache_clear()
     return TestClient(api.app)
 
 
@@ -184,6 +185,17 @@ def test_season_addresses(client):
     )  # the name comes from silver
     points = client.get("/api/seasons/2026/points").json()[0]
     assert (points["total_points"], points["full_name"]) == (25.0, "Lando NORRIS")
+
+
+def test_catalog_lists_each_layer_with_what_is_on_disk(client):
+    layers = {entry["layer"]: entry["tables"] for entry in client.get("/api/catalog").json()}
+    assert list(layers) == ["bronze", "silver", "gold"]
+    meetings = layers["bronze"][0]
+    assert (meetings["name"], meetings["files"]) == ("meetings", 1) and meetings["bytes"] > 0
+    replay = next(t for t in layers["gold"] if t["name"] == "replay")
+    assert (replay["rows"], replay["partitions"], replay["files"]) == (5, 1, 1)
+    assert {"name": "session_key", "type": "BIGINT"} in replay["columns"]
+    assert {"name": "x", "type": "DOUBLE"} in replay["columns"]
 
 
 def test_the_built_dashboard_is_served_beside_the_api(client, tmp_path):

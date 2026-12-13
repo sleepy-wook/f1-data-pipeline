@@ -6,26 +6,35 @@ import { pointsText, seasonLeaders, type SummaryRow } from "./season";
 export function SummaryCards({ summary, year }: { summary: SummaryRow[]; year: number }) {
   const champion = summary[0];
   return (
-      <div className="lap-cards">
-        {champion && (
-          <div className="lap-card">
-            <div className="label">포인트 1위</div>
-            <div className="lap-time">
-              <DriverName full={champion.full_name} acronym={champion.name_acronym} colour={champion.team_colour} photo={champion.headshot_url ?? null} size={40} short />
-            </div>
-            <div className="team">
-              {pointsText(champion.points)}점 · <Team name={champion.team_name} year={year} />
-            </div>
+    <div className="season-top">
+      {champion && (
+        <div className="champion">
+          <div className="label">포인트 1위</div>
+          <div className="who">
+            <DriverName full={champion.full_name} acronym={champion.name_acronym} colour={champion.team_colour} photo={champion.headshot_url ?? null} size={40} short />
           </div>
-        )}
+          <div className="points">{pointsText(champion.points)}점</div>
+          <div className="team">
+            <Team name={champion.team_name} year={year} />
+          </div>
+        </div>
+      )}
+      <dl className="leaders">
         {seasonLeaders(summary).map((l) => (
-          <div className="lap-card" key={l.label}>
-            <div className="label">{l.label}</div>
-            <div className="lap-time">{l.drivers.length ? l.drivers.map((d) => lastName(d.full_name, d.name_acronym)).join(" · ") : "없음"}</div>
-            <div className="team">{l.drivers.length ? `${l.value}번` : "이 시즌에는 없어요"}</div>
+          <div key={l.label}>
+            <dt>{l.label}</dt>
+            {l.drivers.length ? (
+              <>
+                <dd>{l.drivers.map((d) => lastName(d.full_name, d.name_acronym)).join(" · ")}</dd>
+                <dd className="value">{l.value}번</dd>
+              </>
+            ) : (
+              <dd className="none">없음</dd>
+            )}
           </div>
         ))}
-      </div>
+      </dl>
+    </div>
   );
 }
 

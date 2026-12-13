@@ -6,7 +6,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response("[]", { headers: { "content-type": "application/json" } })));
 });
 
-test.each(["/grand-prix", "/compare", "/season"])("%s shows where the data comes from and its licence", (path) => {
+test.each(["/grand-prix", "/compare", "/season", "/data"])("%s shows where the data comes from and its licence", (path) => {
   render(
     <MemoryRouter initialEntries={[path]}>
       <App />

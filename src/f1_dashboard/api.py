@@ -286,6 +286,53 @@ def season_points(year: int) -> list[dict]:
     return found
 
 
+def folder_size(folder: Path, pattern: str) -> tuple[int, int]:
+    """How many files under `folder` match, and their bytes together."""
+    sizes = [f.stat().st_size for f in folder.rglob(pattern)]
+    return len(sizes), sum(sizes)
+
+
+@lru_cache(maxsize=1)
+def catalog_now() -> list[dict]:
+    """What is on disk, layer by layer. Counted once: the data changes only when a build is run by hand."""
+    root = data_root()
+    layers = []
+    kinds = sorted(d for d in (root / "bronze").glob("*") if d.is_dir())
+    bronze = []
+    for kind in kinds:
+        files, size = folder_size(kind, "*.json")
+        bronze.append({"name": kind.name, "files": files, "bytes": size})
+    layers.append({"layer": "bronze", "tables": bronze})
+    for layer in ("silver", "gold"):
+        tables = []
+        for folder in sorted(d for d in (root / layer).glob("*") if d.is_dir()):
+            files, size = folder_size(folder, "*.parquet")
+            if not files:
+                continue
+            source = table(layer, folder.name)
+            tables.append(
+                {
+                    "name": folder.name,
+                    "files": files,
+                    "bytes": size,
+                    "rows": rows(f"SELECT count(*) AS n FROM {source}")[0]["n"],
+                    "partitions": sum(1 for d in folder.glob("session_key=*") if d.is_dir()),
+                    "columns": [
+                        {"name": c["column_name"], "type": c["column_type"]}
+                        for c in rows(f"DESCRIBE SELECT * FROM {source}")
+                    ],
+                }
+            )
+        layers.append({"layer": layer, "tables": tables})
+    return layers
+
+
+@app.get("/api/catalog")
+def catalog() -> list[dict]:
+    """Every table of every layer: bronze as files and bytes; silver and gold also with rows and columns."""
+    return catalog_now()
+
+
 def serve_web(folder: Path) -> None:
     """Answer with the built dashboard too: its files, and index.html for any other page address."""
     folder = folder.resolve()
