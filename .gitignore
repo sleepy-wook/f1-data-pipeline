@@ -11,3 +11,6 @@ wheels/
 
 # Check images from f1-circuit
 out/
+
+# Made by Spark when a notebook starts
+spark-warehouse/

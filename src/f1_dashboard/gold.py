@@ -5,20 +5,27 @@ each other:
     sessions        one row per non-practice session: real start and end, whether
                     the start was rolling, whether there is position data to draw
     replay          one row per session, car and 0.25 s from 10 s before the real
-                    start to the end, with the car's position; partitioned by
-                    session_key
+                    start to the end, with the car's position and the direction
+                    it is heading; partitioned by session_key
+    race_control    one row per message of a non-practice session, with the seconds
+                    since the real start
     lap_positions   one row per race or sprint, car and lap: position when the lap
                     ended. Lap 0 is the grid. This is the order on track; the
                     official result is silver session_result
     season_points   one row per season, driver and race or sprint, with the running
                     total. Rounds a driver missed are rows with 0 points
+    season_summary  one row per season and driver: final standing and the counts
+                    the summary cards show (wins, podiums, poles, ...)
     fastest_laps    each driver's fastest lap as speed against distance;
                     partitioned by session_key
     lap_segments    that lap cut into SEGMENTS equal parts of its distance, with
                     the seconds spent in each
+    track_outline   the line of the track for each session: the coordinates of one
+                    fastest lap, in order
 
-`replay` and `lap_positions` read gold `sessions`; `lap_segments` reads gold
-`fastest_laps`.
+`replay`, `race_control` and `lap_positions` read gold `sessions`; `track_outline`
+reads gold `fastest_laps`; `season_summary` reads gold
+`season_points`; `lap_segments` reads gold `fastest_laps`.
 """
 
 from __future__ import annotations
@@ -50,6 +57,13 @@ SEGMENTS = 25
 # by more than this share: it was not a full lap, or its speed record is broken.
 LAP_DISTANCE_TOLERANCE = 0.05
 GRID_SECONDS = 0.25
+# Heading is the direction from the cell this many cells back to the cell this many
+# ahead (1 s in all), which evens out the uneven coordinate timestamps. A car that
+# moved less than HEADING_MIN_MOVE (coordinate units, 1/10 m) in that time keeps
+# its last heading, or before it first moves (on the grid) the heading it
+# sets off with: a parked car has no direction of its own.
+HEADING_SPAN = 2
+HEADING_MIN_MOVE = 20
 
 POSITION_AT = (
     "p.session_key = {a}.session_key AND p.driver_number = {a}.driver_number "
@@ -128,19 +142,51 @@ def sessions_table(spark: SparkSession, silver: Path, gold: Path) -> DataFrame:
 
 
 def replay_for_session(spark: SparkSession, key: int) -> DataFrame:
-    """Needs the views `telemetry`, `position` and `gs` (gold sessions)."""
+    """Needs the views `telemetry`, `position` and `gs` (gold sessions).
+
+    `heading` is in degrees, counter-clockwise from the +x axis of the coordinates.
+    """
     return (
         spark.sql(f"""
-            SELECT t.session_key, t.t, t.driver_number, t.x, t.y, t.speed, p.position
-            FROM telemetry t
-            JOIN gs ON gs.session_key = t.session_key
-            LEFT JOIN position p ON {POSITION_AT.format(a="t")}
-            WHERE t.session_key = {key}
-              AND t.t >= gs.start_time - {REPLAY_LEAD} AND t.t <= gs.end_time
+            WITH cells AS (
+              SELECT t.session_key, t.t, t.driver_number, t.x, t.y, t.speed, p.position
+              FROM telemetry t
+              JOIN gs ON gs.session_key = t.session_key
+              LEFT JOIN position p ON {POSITION_AT.format(a="t")}
+              WHERE t.session_key = {key}
+                AND t.t >= gs.start_time - {REPLAY_LEAD} AND t.t <= gs.end_time
+            ), moved AS (
+              SELECT *,
+                     lead(x, {HEADING_SPAN}) OVER w - lag(x, {HEADING_SPAN}) OVER w AS dx,
+                     lead(y, {HEADING_SPAN}) OVER w - lag(y, {HEADING_SPAN}) OVER w AS dy
+              FROM cells WINDOW w AS (PARTITION BY driver_number ORDER BY t)
+            )
+            SELECT session_key, t, driver_number, x, y, speed, position,
+                   coalesce(
+                     last(h, true) OVER (PARTITION BY driver_number ORDER BY t
+                       ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW),
+                     min_by(h, CASE WHEN h IS NOT NULL THEN t END) OVER (
+                       PARTITION BY driver_number)) AS heading
+            FROM (SELECT *, CASE WHEN dx * dx + dy * dy >= {HEADING_MIN_MOVE**2}
+                                 THEN degrees(atan2(dy, dx)) END AS h
+                  FROM moved)
         """)
         .coalesce(1)
         .sortWithinPartitions("t", "driver_number")
     )
+
+
+def race_control_table(spark: SparkSession, silver: Path, gold: Path) -> DataFrame:
+    _views(spark, silver, {"race_control": "race_control"})
+    _views(spark, gold, {"gs": "sessions"})
+    return spark.sql("""
+        SELECT rc.session_key, rc.date,
+               (unix_micros(rc.date) - unix_micros(gs.start_time)) / 1e6 AS session_seconds,
+               rc.lap_number, rc.category, rc.flag, rc.scope, rc.sector,
+               rc.qualifying_phase, rc.driver_number, rc.message
+        FROM race_control rc JOIN gs USING (session_key)
+        ORDER BY session_key, date
+    """)
 
 
 def lap_positions_table(spark: SparkSession, silver: Path, gold: Path) -> DataFrame:
@@ -231,6 +277,57 @@ def season_points_table(spark: SparkSession, silver: Path, gold: Path) -> DataFr
                later AS (PARTITION BY f.year, f.driver_number ORDER BY f.event_order
                          ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING)
         ORDER BY year, event_order, total_points DESC
+    """)
+
+
+def season_summary_table(spark: SparkSession, silver: Path, gold: Path) -> DataFrame:
+    _views(
+        spark,
+        silver,
+        {"sessions": "sessions", "session_result": "session_result", "laps": "laps"},
+    )
+    _views(spark, gold, {"sp": "season_points"})
+    # Counts use the official result. A pole is first place in Qualifying, before
+    # any grid penalty. Standing ties go to the driver with more wins.
+    return spark.sql("""
+        WITH r AS (
+          SELECT s.year, s.session_name, sr.*
+          FROM session_result sr JOIN sessions s USING (session_key)
+          WHERE s.session_name IN ('Race', 'Sprint', 'Qualifying')
+        ), counts AS (
+          SELECT year, driver_number,
+                 sum(int(session_name = 'Race' AND NOT coalesce(dns, false))) AS races,
+                 sum(int(session_name = 'Race' AND position = 1)) AS wins,
+                 sum(int(session_name = 'Race' AND position <= 3)) AS podiums,
+                 sum(int(session_name = 'Sprint' AND position = 1)) AS sprint_wins,
+                 sum(int(session_name = 'Qualifying' AND position = 1)) AS poles,
+                 sum(int(session_name = 'Race' AND coalesce(dnf, false))) AS dnfs,
+                 min(CASE WHEN session_name = 'Race' THEN position END) AS best_finish
+          FROM r GROUP BY year, driver_number
+        ), fastest AS (
+          SELECT year, driver_number, count(*) AS fastest_laps FROM (
+            SELECT s.year, l.driver_number,
+                   row_number() OVER (PARTITION BY l.session_key ORDER BY l.lap_duration) rn
+            FROM laps l JOIN sessions s USING (session_key)
+            WHERE s.session_name = 'Race' AND l.lap_duration IS NOT NULL) WHERE rn = 1
+          GROUP BY year, driver_number
+        ), final AS (
+          SELECT year, driver_number, name_acronym, team_name, team_colour, total_points
+          FROM sp WHERE (year, event_order) IN (SELECT year, max(event_order) FROM sp GROUP BY year)
+        )
+        SELECT f.year,
+               row_number() OVER (PARTITION BY f.year ORDER BY f.total_points DESC,
+                                  coalesce(c.wins, 0) DESC, f.driver_number) AS standing,
+               f.driver_number, f.name_acronym, f.team_name, f.team_colour,
+               f.total_points AS points,
+               int(coalesce(c.races, 0)) AS races, int(coalesce(c.wins, 0)) AS wins,
+               int(coalesce(c.podiums, 0)) AS podiums, int(coalesce(c.poles, 0)) AS poles,
+               int(coalesce(c.sprint_wins, 0)) AS sprint_wins,
+               int(coalesce(q.fastest_laps, 0)) AS fastest_laps,
+               int(coalesce(c.dnfs, 0)) AS dnfs, c.best_finish
+        FROM final f LEFT JOIN counts c USING (year, driver_number)
+                     LEFT JOIN fastest q USING (year, driver_number)
+        ORDER BY year, standing
     """)
 
 
@@ -331,21 +428,49 @@ def lap_segments_table(spark: SparkSession, silver: Path, gold: Path) -> DataFra
     """)
 
 
+def track_outline_table(spark: SparkSession, silver: Path, gold: Path) -> DataFrame:
+    _views(spark, gold, {"fl": "fastest_laps"})
+    # The quickest of the session's fastest laps that has coordinates in every cell.
+    return spark.sql("""
+        WITH whole AS (
+          SELECT session_key, driver_number, lap_duration FROM fl
+          GROUP BY session_key, driver_number, lap_duration
+          HAVING sum(int(x IS NULL)) = 0
+        ), pick AS (
+          SELECT session_key, driver_number FROM (
+            SELECT *, row_number() OVER (PARTITION BY session_key
+                                         ORDER BY lap_duration, driver_number) rn
+            FROM whole) WHERE rn = 1
+        )
+        SELECT f.session_key,
+               row_number() OVER (PARTITION BY f.session_key ORDER BY f.t) AS point,
+               f.lap_fraction, f.x, f.y
+        FROM fl f JOIN pick USING (session_key, driver_number)
+        ORDER BY session_key, point
+    """)
+
+
 # name -> (builder, partitioned by session_key)
 WHOLE_TABLES = {
     "sessions": (sessions_table, False),
+    "race_control": (race_control_table, False),
     "lap_positions": (lap_positions_table, False),
     "season_points": (season_points_table, False),
+    "season_summary": (season_summary_table, False),
     "fastest_laps": (fastest_laps_table, True),
     "lap_segments": (lap_segments_table, False),
+    "track_outline": (track_outline_table, False),
 }
 ORDER = [
     "sessions",
     "replay",
+    "race_control",
     "lap_positions",
     "season_points",
+    "season_summary",
     "fastest_laps",
     "lap_segments",
+    "track_outline",
 ]
 
 
