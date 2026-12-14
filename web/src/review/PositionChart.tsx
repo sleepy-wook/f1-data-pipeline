@@ -1,5 +1,6 @@
 import { lastName } from "../DriverName";
 import { useMemo, useState } from "react";
+import { useWidth } from "../useWidth";
 import type { Driver } from "../api";
 import { lapAt, lapEnds, secondsAtLap, type LapPosition } from "./review";
 
@@ -12,7 +13,6 @@ type Props = {
   onSeek: (seconds: number) => void;
 };
 
-const W = 960;
 const ROW = 17;
 const LEFT = 44;
 const RIGHT = 92;
@@ -22,6 +22,7 @@ const BOTTOM = 26;
 /** Position of every car at the end of every lap. Lap 0 is the grid. The upright line is the replay's time. */
 export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }: Props) {
   const [hover, setHover] = useState<string | null>(null);
+  const [W, ref] = useWidth(960);
   const { lines, laps, places, ends } = useMemo(() => {
     const byDriver = new Map<string, LapPosition[]>();
     let laps = 1;
@@ -52,7 +53,7 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
   const x = (lap: number) => LEFT + (lap / laps) * (W - LEFT - RIGHT);
   const y = (place: number) => TOP + (place - 1) * ROW;
   const lit = hover ?? chosen;
-  const every = laps > 40 ? 10 : 5;
+  const every = laps > 40 || W < 600 ? 10 : 5;
   const now = lapAt(ends, time);
 
   // names sit at the end of each line; two that end on the same lap and place are moved apart
@@ -65,11 +66,13 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
     labelY.set(id, at);
   }
   return (
-    <figure className="position-chart">
-      <figcaption className="title">
-        랩별 순위<span className="hint">선을 누르면 그 차를 따라가고, 빈 곳을 누르면 그 랩으로 가요</span>
+    <figure className="panel position-chart">
+      <figcaption className="panel-head">
+        <h2>랩별 순위</h2>
+        <span className="hint">선을 누르면 그 차를 따라가고, 빈 곳을 누르면 그 랩으로 가요</span>
       </figcaption>
-      <div className="chart-scroll">
+      <div className="plot">
+      <div ref={ref}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -101,7 +104,7 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
           return (
             <g
               key={id}
-              opacity={dim ? 0.18 : 1}
+              opacity={dim ? 0.18 : lit === id ? 1 : 0.8}
               onMouseEnter={() => setHover(id)}
               onMouseLeave={() => setHover(null)}
               onClick={(event) => {
@@ -136,6 +139,7 @@ export function PositionChart({ rows, drivers, time, chosen, onChoose, onSeek }:
         })}
         <line className="now" x1={x(now)} x2={x(now)} y1={TOP - 6} y2={H - BOTTOM + 8} />
       </svg>
+      </div>
       </div>
     </figure>
   );

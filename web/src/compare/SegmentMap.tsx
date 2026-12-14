@@ -27,8 +27,10 @@ export function SegmentMap({ lap, segmentColours }: Props) {
     if (next !== s) pieces[s]!.push(point(i + 1));
   });
   return (
-    <figure className="segment-map">
-      <figcaption className="title">구간별로 더 빨랐던 쪽</figcaption>
+    <figure className="panel segment-map">
+      <figcaption className="panel-head">
+        <h2>구간별로 더 빨랐던 쪽</h2>
+      </figcaption>
       <svg viewBox={`0 0 ${SIZE} ${SIZE}`} role="img" aria-label="서킷 구간별 우세">
         {pieces.map((points, i) => (
           <polyline

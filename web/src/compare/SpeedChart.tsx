@@ -1,12 +1,12 @@
 import type { PointerEvent } from "react";
 import { useMemo, useState } from "react";
+import { useWidth } from "../useWidth";
 import { fractions, valueAt, type Lap } from "./compare";
 
 type Side = { name: string; colour: string; lap: Lap };
 type Props = { a: Side; b: Side; segmentColours: string[]; gaps: number[] };
 
-const W = 960;
-const H = 300;
+const H = 340;
 const LEFT = 44;
 const RIGHT = 16;
 const TOP = 12;
@@ -16,6 +16,7 @@ const BOTTOM = 26 + STRIP + 6;
 /** Speed of both laps against distance round the lap, with a strip under it showing who was quicker where. */
 export function SpeedChart({ a, b, segmentColours, gaps }: Props) {
   const [hover, setHover] = useState<number | null>(null);
+  const [W, ref] = useWidth(960);
   const data = useMemo(() => {
     const fa = fractions(a.lap);
     const fb = fractions(b.lap);
@@ -41,9 +42,9 @@ export function SpeedChart({ a, b, segmentColours, gaps }: Props) {
     setHover(f >= 0 && f <= 1 ? f : null);
   };
   return (
-    <figure className="speed-chart">
-      <figcaption className="title">
-        가장 빠른 랩의 속도 (km/h)
+    <figure className="panel speed-chart">
+      <figcaption className="panel-head">
+        <h2>가장 빠른 랩의 속도 (km/h)</h2>
         <span className="legend">
           <span className="swatch" style={{ background: a.colour }} />
           {a.name}
@@ -51,6 +52,8 @@ export function SpeedChart({ a, b, segmentColours, gaps }: Props) {
           {b.name}
         </span>
       </figcaption>
+      <div className="plot">
+      <div ref={ref}>
       <svg
         viewBox={`0 0 ${W} ${H}`}
         role="img"
@@ -93,12 +96,14 @@ export function SpeedChart({ a, b, segmentColours, gaps }: Props) {
           </g>
         )}
       </svg>
+      </div>
       <p className="readout" aria-live="off">
         {hover === null || va === null || vb === null
           ? "차트 위를 짚으면 그 지점의 속도가 나와요. 아래 띠는 구간마다 더 빨랐던 드라이버의 색이에요."
           : `${((hover * data.length) / 1000).toFixed(2)} km · ${a.name} ${Math.round(va)} km/h · ${b.name} ${Math.round(vb)} km/h` +
             (gap == null ? "" : ` · ${segment! + 1}구간까지 ${gap === 0 ? "같음" : `${gap > 0 ? a.name : b.name}가 ${Math.abs(gap).toFixed(3)}초 앞`}`)}
       </p>
+      </div>
     </figure>
   );
 }

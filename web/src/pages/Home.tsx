@@ -36,7 +36,7 @@ export function Home() {
   return (
     <section className="home">
       <div className="hero">
-        <header>
+        <header className="pad">
           <h1>지난 F1 경주를 데이터로 다시 봐요</h1>
           <p className="lead">
             OpenF1이 공개하는 기록을 받아 PySpark로 세 단계에 걸쳐 정리하고, 그 결과를 읽어 경주를 다시 돌려 보고 드라이버를 견주는 화면을 만들었어요.
@@ -47,7 +47,7 @@ export function Home() {
           </p>
         </header>
         {race && circuit && (
-          <figure className="replay">
+          <figure className="panel replay">
             <Link to={`/grand-prix/${race.session_key}`} aria-label={`${race.year} ${race.meeting_name ?? race.location} 레이스 다시 보기`}>
               <div className="stage">
                 <CircuitPicture outline={circuit} />
@@ -73,7 +73,9 @@ export function Home() {
         ))}
       </dl>
 
-      <h2>화면</h2>
+      <header className="panel-head">
+        <h2>화면</h2>
+      </header>
       <ul className="doors">
         {SCREENS.map((s) => (
           <li key={s.to}>
@@ -85,7 +87,10 @@ export function Home() {
         ))}
       </ul>
 
-      <h2>만든 순서</h2>
+      <header className="panel-head">
+        <h2>만든 순서</h2>
+      </header>
+      <div className="pad">
       <ol className="flow" aria-label="데이터가 흐르는 순서">
         <li className="end">
           <b>OpenF1 API</b>
@@ -108,6 +113,7 @@ export function Home() {
       <p className="tools">
         쓴 것: {TOOLS.join(" · ")}
       </p>
+      </div>
     </section>
   );
 }

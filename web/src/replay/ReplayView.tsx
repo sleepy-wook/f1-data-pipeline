@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SessionDetail } from "../api";
 import type { Clock } from "../useClock";
 import { lastName } from "../DriverName";
-import type { TrackStatus } from "../review/review";
 import { followed, parkedFrom, poseAt, steadiedCar, stepAt, type Car, type Replay } from "./replay";
 import { makeTrack, type Point, type Track } from "./track";
 
@@ -13,8 +12,6 @@ type Props = {
   clock: Clock;
   /** Driver number the map marks; null marks the leader. */
   chosen: string | null;
-  /** Safety car, virtual safety car or red flag at this moment; shown over the map. */
-  status?: TrackStatus;
 };
 
 type Driver = { colour: string; name: string; photo: string | null; retired: boolean };
@@ -22,10 +19,10 @@ type Dot = { id: string; x: number; y: number; speed: number; tail: [number, num
 const TAIL = [0.2, 0.4, 0.6, 0.8, 1, 1.2]; // seconds back along a car's path that its tail is drawn
 
 const GREY = "888888";
-const PAD = 42; // px kept free around the circuit, for gravel, labels of cars on its edge and the name in the corner
+const PAD = 42; // px kept free around the circuit, for labels of cars on its edge and the name in the corner
 
 /** The whole circuit with every car as a dot in its team's colour, moving as the session went. */
-export function ReplayView({ session, replay: received, outline, clock, chosen, status }: Props) {
+export function ReplayView({ session, replay: received, outline, clock, chosen }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const whoRef = useRef<HTMLDivElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
@@ -118,11 +115,6 @@ export function ReplayView({ session, replay: received, outline, clock, chosen, 
           <img ref={faceRef} alt="" hidden onError={(e) => (e.currentTarget.hidden = true)} />
           <span ref={textRef} />
         </div>
-        {status && (
-          <div className={`track-status ${status.kind}`} role="status">
-            {status.text}
-          </div>
-        )}
       </div>
     </figure>
   );
@@ -144,7 +136,7 @@ export function CircuitPicture({ outline }: { outline: Point[] }) {
   return <canvas ref={canvasRef} className="view" aria-hidden="true" />;
 }
 
-/** Draw one moment. The circuit is turned a quarter when that lets it fill more of the canvas. */
+/** Draw one moment. The circuit is turned a quarter when that draws it clearly larger. */
 function drawCircuit(canvas: HTMLCanvasElement, track: Track, dots: Dot[], target: string | null, drivers: Record<string, Driver>): void {
   const w = canvas.clientWidth;
   const h = canvas.clientHeight;
@@ -159,10 +151,9 @@ function drawCircuit(canvas: HTMLCanvasElement, track: Track, dots: Dot[], targe
   g.clearRect(0, 0, w, h);
 
   const { x0, x1, y0, y1 } = bounds(track);
-  const turned = x1 - x0 < y1 - y0 !== w < h;
-  const across = turned ? y1 - y0 : x1 - x0;
-  const down = turned ? x1 - x0 : y1 - y0;
-  const scale = Math.min((w - 2 * PAD) / (across || 1), (h - 2 * PAD) / (down || 1));
+  const fit = (across: number, down: number) => Math.min((w - 2 * PAD) / (across || 1), (h - 2 * PAD) / (down || 1));
+  const turned = fit(y1 - y0, x1 - x0) > fit(x1 - x0, y1 - y0) * 1.15;
+  const scale = turned ? fit(y1 - y0, x1 - x0) : fit(x1 - x0, y1 - y0);
   const cx = (x0 + x1) / 2;
   const cy = (y0 + y1) / 2;
   // north is up; turned, north is to the left
@@ -211,14 +202,14 @@ function drawCircuit(canvas: HTMLCanvasElement, track: Track, dots: Dot[], targe
     g.globalAlpha = c.parked && !here ? 0.45 : 1; // a car that has stopped for good is drawn faint
     g.fill();
     g.lineWidth = here ? 2.5 : 1.5;
-    g.strokeStyle = here ? "#ffffff" : "#0b0c0e";
+    g.strokeStyle = here ? "#ffffff" : "#17181b";
     g.stroke();
     g.globalAlpha = 1;
   }
-  g.font = '600 11px "Pretendard Variable", system-ui, sans-serif';
+  g.font = '600 12px "Pretendard Variable", system-ui, sans-serif';
   g.textBaseline = "middle";
   g.lineWidth = 3;
-  g.strokeStyle = "#0b0c0ecc";
+  g.strokeStyle = "#17181bcc";
   const taken: [number, number, number, number][] = [];
   for (const c of order.reverse()) {
     if (c.parked && c.id !== target) continue;
@@ -252,17 +243,9 @@ function bounds(track: Track) {
 
 const grounds = new WeakMap<Track, { key: string; picture: HTMLCanvasElement }>();
 
-/** A small repeatable random source, so the scenery is the same every time. */
-function random(seed: number): () => number {
-  let s = seed;
-  return () => (s = (s * 16807) % 2147483647) / 2147483647;
-}
-
 /**
- * The circuit from above as a picture: grass, gravel on the outside of corners, a verge, white edges with
- * red and white kerbs in corners, the road, arrowheads for the direction, the line where a lap is timed,
- * grandstands on the longest straights, trees, and a 500 m bar. Only the road's line is data: its width
- * (drawn about twice too wide, to be seen), the gravel, the stands and the trees are decoration.
+ * The circuit from above as a picture: the road, arrowheads for the direction, the line where a lap is timed
+ * and a 500 m bar. The road's width is not data: it is drawn wider than it is, to be seen.
  */
 function ground(pts: [number, number][], w: number, h: number, ratio: number, road: number, bar: number): HTMLCanvasElement {
   const picture = document.createElement("canvas");
@@ -273,90 +256,20 @@ function ground(pts: [number, number][], w: number, h: number, ratio: number, ro
   g.setTransform(ratio, 0, 0, ratio, 0, 0);
   const n = pts.length;
   const pt = (i: number) => pts[((i % n) + n) % n]!;
-  const rnd = random(11);
-
-  // grass, mottled
-  g.fillStyle = "#5f9a52";
-  g.fillRect(0, 0, w, h);
-  for (let i = 0; i < (w * h) / 900; i++) {
-    g.fillStyle = rnd() < 0.5 ? "#5a9450" : "#659f57";
-    g.beginPath();
-    g.ellipse(rnd() * w, rnd() * h, 6 + rnd() * 16, 4 + rnd() * 9, rnd() * 3, 0, 7);
-    g.fill();
-  }
-
-  // where the road bends, and how wide the gravel is there (eased in and out)
-  const bends = pts.map((_, i) => {
-    const d = Math.atan2(pt(i + 3)[1] - pt(i)[1], pt(i + 3)[0] - pt(i)[0]) - Math.atan2(pt(i)[1] - pt(i - 3)[1], pt(i)[0] - pt(i - 3)[0]);
-    return Math.atan2(Math.sin(d), Math.cos(d));
-  });
-  const count = (flags: boolean[], i: number, reach: number) => {
-    let c = 0;
-    for (let k = -reach; k <= reach; k++) if (flags[(((i + k) % n) + n) % n]) c++;
-    return c;
-  };
-  const bent = bends.map((b) => Math.abs(b) > 0.22);
-  const corner = bent.map((_, i) => count(bent, i, 3) > 0);
-  const gravel = corner.map((_, i) => (count(corner, i, 5) / 11) * road * 1.5);
-  const normal = (i: number): [number, number] => {
-    const dx = pt(i + 1)[0] - pt(i - 1)[0];
-    const dy = pt(i + 1)[1] - pt(i - 1)[1];
-    const l = Math.hypot(dx, dy) || 1;
-    return [-dy / l, dx / l];
-  };
-  // how far a spot is from the road's line
-  const clear = (x: number, y: number) => {
-    let best = Infinity;
-    for (const p of pts) best = Math.min(best, Math.hypot(p[0] - x, p[1] - y));
-    return best;
-  };
-  const whole = () => {
-    g.beginPath();
-    pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
-    g.closePath();
-  };
 
   g.lineJoin = g.lineCap = "round";
-  // gravel: on the outside of the bend
-  g.strokeStyle = "#e2d5a8";
-  for (let i = 0; i < n; i++) {
-    if (gravel[i]! < 1) continue;
-    const side = bends.slice(Math.max(0, i - 4), i + 5).reduce((s, b) => s + b, 0) > 0 ? -1 : 1; // away from the side it bends to
-    const [nx, ny] = normal(i);
-    const out = (road / 2 + gravel[i]! / 2) * side;
-    g.lineWidth = gravel[i]! + road * 0.6;
-    g.beginPath();
-    g.moveTo(pt(i)[0] + nx * out, pt(i)[1] + ny * out);
-    g.lineTo(pt(i + 1)[0] + nx * out, pt(i + 1)[1] + ny * out);
-    g.stroke();
-  }
-  // verge, white edge, kerbs in the corners, road
-  whole();
-  g.strokeStyle = "#9fcf86";
-  g.lineWidth = road + 9;
+  g.beginPath();
+  pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+  g.closePath();
+  g.strokeStyle = "#3b3e45";
+  g.lineWidth = road + 2;
   g.stroke();
-  g.strokeStyle = "#f2f2ee";
-  g.lineWidth = road + 3;
-  g.stroke();
-  g.strokeStyle = "#e4472f";
-  g.lineCap = "butt";
-  g.setLineDash([3.5, 3.5]);
-  for (let i = 0; i < n; i++) {
-    if (!corner[i]) continue;
-    g.beginPath();
-    g.moveTo(pt(i)[0], pt(i)[1]);
-    g.lineTo(pt(i + 1)[0], pt(i + 1)[1]);
-    g.stroke();
-  }
-  g.setLineDash([]);
-  g.lineCap = "round";
-  whole();
-  g.strokeStyle = "#3f4349";
+  g.strokeStyle = "#2b2d32";
   g.lineWidth = road;
   g.stroke();
 
   // which way round: a small arrowhead on the road eight times a lap
-  g.strokeStyle = "#8d949e";
+  g.strokeStyle = "#6b7079";
   g.lineWidth = 1.5;
   for (let j = 0; j < 8; j++) {
     const i = Math.floor(((j + 0.5) / 8) * n);
@@ -369,97 +282,20 @@ function ground(pts: [number, number][], w: number, h: number, ratio: number, ro
     g.stroke();
   }
 
-  // the line where a lap is timed (the outline's first point), chequered across the road
-  {
-    const cell = (road + 3) / 4;
-    g.save();
-    g.translate(pt(0)[0], pt(0)[1]);
-    g.rotate(Math.atan2(pt(1)[1] - pt(0)[1], pt(1)[0] - pt(0)[0]));
-    for (let row = 0; row < 4; row++) {
-      for (let col = 0; col < 2; col++) {
-        g.fillStyle = (row + col) % 2 ? "#15171b" : "#f2f2ee";
-        g.fillRect((col - 1) * cell, (row - 2) * cell, cell, cell);
-      }
-    }
-    g.restore();
-  }
-
-  // grandstands beside the four longest straights: a roof at the back, rows of spectators towards the road
-  const runs: [number, number][] = [];
-  for (let i = 0, from = -1; i <= n; i++) {
-    if (i < n && !corner[i]) {
-      if (from < 0) from = i;
-    } else if (from >= 0) {
-      runs.push([from, i - 1]);
-      from = -1;
-    }
-  }
-  const taken: [number, number, number][] = [];
-  const shirts = ["#d9483b", "#f0c23b", "#3f7fd9", "#f2f2ee", "#2b2f36", "#e07b2e", "#48a868"];
-  runs
-    .sort((a, b) => b[1] - b[0] - (a[1] - a[0]))
-    .slice(0, 4)
-    .forEach(([a, b], k) => {
-      const mid = Math.floor((a + b) / 2);
-      const long = Math.min(Math.hypot(pt(b)[0] - pt(a)[0], pt(b)[1] - pt(a)[1]) * 0.45, road * 7);
-      const deep = road * 1.3;
-      const [nx, ny] = normal(mid);
-      for (const side of k % 2 ? [1, -1] : [-1, 1]) {
-        const x = pt(mid)[0] + nx * side * (road / 2 + 8 + deep / 2);
-        const y = pt(mid)[1] + ny * side * (road / 2 + 8 + deep / 2);
-        const far = [pt(mid)[0] + nx * side * (road + deep * 2), pt(mid)[1] + ny * side * (road + deep * 2)] as const;
-        if (long < road * 2.5 || clear(far[0], far[1]) < road + deep || x < long / 2 || x > w - long / 2 || y < 30 || y > h - 20) continue;
-        g.save();
-        g.translate(x, y);
-        g.rotate(Math.atan2(ny * side, nx * side) - Math.PI / 2); // +y points away from the road
-        g.fillStyle = "#00000033";
-        g.fillRect(-long / 2 + 2, -deep / 2 + 2, long, deep);
-        g.fillStyle = "#b4b8be";
-        g.fillRect(-long / 2, -deep / 2, long, deep);
-        for (let cx = -long / 2 + 1; cx < long / 2 - 2; cx += 2.5) {
-          for (let cy = -deep / 2 + 1; cy < deep * 0.1; cy += 2.5) {
-            g.fillStyle = shirts[Math.floor(rnd() * shirts.length)]!;
-            g.fillRect(cx, cy, 1.8, 1.8);
-          }
-        }
-        g.fillStyle = "#eceeea";
-        g.fillRect(-long / 2, deep * 0.12, long, deep * 0.38);
-        g.restore();
-        taken.push([x, y, long / 2 + 6]);
-        break;
-      }
-    });
-
-  // trees, clear of the road, the gravel and the stands
-  for (let i = 0; i < (w * h) / 1500; i++) {
-    const x = rnd() * w;
-    const y = rnd() * h;
-    const r = 2.5 + rnd() * 2.5;
-    if (clear(x, y) < road * 2.4 + r || taken.some(([sx, sy, reach]) => Math.hypot(sx - x, sy - y) < reach + r)) continue;
-    if (x > w - bar - 40 && y > h - 40) continue; // the bar's corner
-    if (x < 180 && y < 44) continue; // the name and speed's corner
-    g.fillStyle = "#00000030";
-    g.beginPath();
-    g.arc(x + 1.5, y + 2, r, 0, 7);
-    g.fill();
-    g.fillStyle = "#3b7a3a";
-    g.beginPath();
-    g.arc(x, y, r, 0, 7);
-    g.fill();
-    g.fillStyle = "#56984b";
-    g.beginPath();
-    g.arc(x - r * 0.25, y - r * 0.3, r * 0.55, 0, 7);
-    g.fill();
-  }
+  // the line where a lap is timed (the outline's first point), across the road
+  g.save();
+  g.translate(pt(0)[0], pt(0)[1]);
+  g.rotate(Math.atan2(pt(1)[1] - pt(0)[1], pt(1)[0] - pt(0)[0]));
+  g.fillStyle = "#eeeeee";
+  g.fillRect(-1.5, -road / 2 - 4, 3, road + 8);
+  g.restore();
 
   // how big it is: a bar of 500 m
-  g.fillStyle = "#15171bcc";
-  g.fillRect(w - 26 - bar, h - 38, bar + 20, 30);
-  g.fillStyle = "#eceef1";
+  g.fillStyle = "#8b8f96";
   g.fillRect(w - 16 - bar, h - 16, bar, 1.5);
   g.fillRect(w - 16 - bar, h - 20, 1.5, 5.5);
   g.fillRect(w - 17.5, h - 20, 1.5, 5.5);
-  g.font = "500 10px system-ui, sans-serif";
+  g.font = "500 11px system-ui, sans-serif";
   g.textAlign = "right";
   g.textBaseline = "bottom";
   g.fillText("500 m", w - 16, h - 22);

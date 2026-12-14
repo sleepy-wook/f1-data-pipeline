@@ -29,10 +29,11 @@ export function Data() {
   const shown = tables(layer);
   return (
     <section className="data">
-      <header className="event">
+      <header className="meta-bar">
         <h1>데이터</h1>
-        <p className="subtitle">OpenF1 API에서 받은 기록이 세 단계를 거쳐 화면까지 와요.</p>
+        <p className="facts">OpenF1 API에서 받은 기록이 세 단계를 거쳐 화면까지 와요.</p>
       </header>
+      <div className="pad">
       <Lineage catalog={catalog.data} layer={layer} onLayer={setLayer} picked={picked} onPick={pick} />
       <p className="lineage-note" role="status">
         {reach
@@ -57,6 +58,7 @@ export function Data() {
           <Row key={`${layer}.${table.name}`} layer={layer} table={table} picked={picked === `${layer}.${table.name}`} />
         ))}
       </ul>
+      </div>
     </section>
   );
 }

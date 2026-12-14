@@ -1,5 +1,6 @@
 import { Link, NavLink, Route, Routes } from "react-router-dom";
 import { Attribution } from "./Attribution";
+import { HEADER_SLOT } from "./HeaderSlot";
 import { Compare } from "./pages/Compare";
 import { Data } from "./pages/Data";
 import { GrandPrix } from "./pages/GrandPrix";
@@ -10,19 +11,17 @@ export function App() {
   return (
     <>
       <header className="topbar">
-        <div className="topbar-in">
-          <Link className="brand" to="/">
-            F1 Review
-          </Link>
-          <nav className="tabs" aria-label="화면">
-            <NavLink to="/grand-prix">그랑프리 리뷰</NavLink>
-            <NavLink to="/compare">드라이버 비교</NavLink>
-            <NavLink to="/season">시즌</NavLink>
-            <NavLink to="/data">데이터</NavLink>
-          </nav>
-        </div>
+        <Link className="brand" to="/">
+          F1 Review
+        </Link>
+        <nav className="tabs" aria-label="화면">
+          <NavLink to="/grand-prix">그랑프리 리뷰</NavLink>
+          <NavLink to="/compare">드라이버 비교</NavLink>
+          <NavLink to="/season">시즌</NavLink>
+          <NavLink to="/data">데이터</NavLink>
+        </nav>
+        <div id={HEADER_SLOT} />
       </header>
-      <div className="shell">
       <main>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -33,7 +32,6 @@ export function App() {
         </Routes>
       </main>
       <Attribution />
-      </div>
     </>
   );
 }

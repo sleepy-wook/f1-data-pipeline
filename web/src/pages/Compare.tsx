@@ -1,12 +1,12 @@
 import { Team } from "../Team";
 import { useState } from "react";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
-import type { Driver, Session, SessionDetail } from "../api";
+import type { Session, SessionDetail } from "../api";
 import { gapAfter, lapText, pairColours, segmentColours, segmentWinners, type Lap } from "../compare/compare";
 import { SegmentMap } from "../compare/SegmentMap";
 import { SpeedChart } from "../compare/SpeedChart";
 import { EventHeader, latest, SessionPicker } from "../SessionPicker";
-import { DriverName, fullName, lastName } from "../DriverName";
+import { Face, fullName, lastName } from "../DriverName";
 import { roundOf } from "./GrandPrix";
 import { useApi } from "../useApi";
 
@@ -54,46 +54,54 @@ function Laps({ sessionKey, round }: { sessionKey: number; round: number | null 
   const lapA = laps.data[a]!;
   const lapB = laps.data[b]!;
   const diff = lapB.lap_duration - lapA.lap_duration;
-  const choose = (side: "a" | "b", other: string, label: string) => (
-    <label>
-      {label}{" "}
-      <select value={side === "a" ? a : b} onChange={(event) => setPicked({ a, b, [side]: event.target.value })}>
-        {order
-          .filter((id) => id !== other)
-          .map((id) => (
-            <option key={id} value={id}>
-              {whole(id)} · {lapText(laps.data![id]!.lap_duration)}
-            </option>
-          ))}
-      </select>
-    </label>
-  );
-  const card = (id: string, lap: Lap, colour: string, driver: Driver | undefined, won: number) => (
-    <div className="lap-card">
-      <div className="label">
-        <DriverName full={driver?.full_name} acronym={driver?.name_acronym ?? id} colour={colour} photo={driver?.headshot_url ?? null} size={40} />
-      </div>
-      <div className="lap-time">{lapText(lap.lap_duration)}</div>
-      <div className="team">
-        <Team name={driver?.team_name} year={session.data!.year} /> · {lap.lap_number}랩 · {winners.length}구간 중 {won}구간 우세
-      </div>
-    </div>
-  );
+  const card = (side: "a" | "b", id: string, other: string, lap: Lap, won: number) => {
+    const driver = byNumber.get(id);
+    return (
+      <section className="panel lap-card">
+        <header className="panel-head">
+          <label>
+            <i style={{ background: `#${colours[side]}` }} />
+            드라이버 {side.toUpperCase()}
+            <select value={id} onChange={(event) => setPicked({ a, b, [side]: event.target.value })}>
+              {order
+                .filter((one) => one !== other)
+                .map((one) => (
+                  <option key={one} value={one}>
+                    {whole(one)} · {lapText(laps.data![one]!.lap_duration)}
+                  </option>
+                ))}
+            </select>
+          </label>
+        </header>
+        <div className="body">
+          <Face src={driver?.headshot_url ?? null} letter={name(id).charAt(0)} colour={driver?.team_colour} size={56} />
+          <div>
+            <div className="lap-time">{lapText(lap.lap_duration)}</div>
+            <div className="team">
+              <Team name={driver?.team_name} year={session.data!.year} /> · {lap.lap_number}랩 · {winners.length}구간 중 {won}구간 우세
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  };
   return (
     <>
-      <EventHeader session={session.data} round={round} note="두 드라이버의 가장 빠른 랩을 겹쳐 봐요" />
-      <div className="transport pair">
-        {choose("a", b, "드라이버 A")}
-        {choose("b", a, "드라이버 B")}
-      </div>
+      <EventHeader session={session.data} round={round} />
       <div className="lap-cards">
-        {card(a, lapA, colours.a, byNumber.get(a), winners.filter((w) => w === "a").length)}
-        {card(b, lapB, colours.b, byNumber.get(b), winners.filter((w) => w === "b").length)}
-        <div className="lap-card">
-          <div className="label">차이</div>
-          <div className="lap-time">{Math.abs(diff).toFixed(3)}초</div>
-          <div className="team">{diff === 0 ? "같음" : `${name(diff > 0 ? a : b)}가 빠름`}</div>
-        </div>
+        {card("a", a, b, lapA, winners.filter((w) => w === "a").length)}
+        {card("b", b, a, lapB, winners.filter((w) => w === "b").length)}
+        <section className="panel lap-card">
+          <header className="panel-head">
+            <h2>차이</h2>
+          </header>
+          <div className="body">
+            <div>
+              <div className="lap-time">{Math.abs(diff).toFixed(3)}초</div>
+              <div className="team">{diff === 0 ? "같음" : `${name(diff > 0 ? a : b)}가 빠름`}</div>
+            </div>
+          </div>
+        </section>
       </div>
       <div className="compare-grid">
       <SpeedChart

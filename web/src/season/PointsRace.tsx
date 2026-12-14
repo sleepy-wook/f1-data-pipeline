@@ -15,10 +15,12 @@ export function PointsRace({ rows }: { rows: PointsRow[] }) {
     clock.setPlaying(!clock.playing);
   };
   return (
-    <figure className="points-race">
-      <figcaption className="title">포인트 누적</figcaption>
+    <figure className="panel points-race">
+      <figcaption className="panel-head">
+        <h2>포인트 누적</h2>
+      </figcaption>
       <div className="transport">
-        <button type="button" className="primary play" aria-label={clock.playing ? "멈춤" : "재생"} onClick={replay}>
+        <button type="button" className="play" aria-label={clock.playing ? "멈춤" : "재생"} onClick={replay}>
           <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
             {clock.playing ? <path d="M3 2h4v12H3zM9 2h4v12H9z" /> : <path d="M4 2l10 6-10 6z" />}
           </svg>

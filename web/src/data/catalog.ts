@@ -97,7 +97,7 @@ export const NOTES: Record<Layer, Record<string, Note>> = {
     fastest_laps: {
       what: "드라이버마다 가장 빠른 랩. 달린 거리에 따른 속도",
       from: ["sessions", "laps", "telemetry"],
-      screens: ["드라이버 비교"],
+      screens: ["그랑프리 리뷰", "드라이버 비교"],
     },
     lap_segments: {
       what: "그 랩을 거리로 25등분하고 구간마다 걸린 시간",

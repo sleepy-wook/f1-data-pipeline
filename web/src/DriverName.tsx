@@ -46,3 +46,14 @@ export function DriverName({ full, acronym, colour, short, photo, size }: Props)
     </span>
   );
 }
+
+/** Three letters on the team's colour, in whichever of black and white reads better on it. */
+export function Tag({ acronym, colour }: { acronym: string; colour?: string | null }) {
+  const back = colour ?? "888888";
+  const light = [0.299, 0.587, 0.114].reduce((sum, part, i) => sum + part * parseInt(back.slice(i * 2, i * 2 + 2), 16), 0);
+  return (
+    <span className="tag" style={{ background: `#${back}`, color: light > 115 ? "#111111" : "#ffffff" }}>
+      {acronym}
+    </span>
+  );
+}

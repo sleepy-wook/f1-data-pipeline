@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import type { Session } from "./api";
+import { HeaderSlot } from "./HeaderSlot";
 import { Seg } from "./Seg";
 import { hide } from "./Team";
 
@@ -57,6 +59,7 @@ export function SessionPicker({ sessions, value, prefer, onChange }: Props) {
   const inYear = all.filter((r) => r.year === round.year);
   const open = (r: Round | undefined) => r && onChange(pick(r, prefer).session_key);
   return (
+    <HeaderSlot>
     <div className="picker">
       <select
         aria-label="연도"
@@ -91,25 +94,30 @@ export function SessionPicker({ sessions, value, prefer, onChange }: Props) {
         onChange={onChange}
       />
     </div>
+    </HeaderSlot>
   );
 }
 
-/** What is being looked at: the weekend's name with its flag, where it is, and the circuit's picture (left out where the page draws the circuit itself: the two are not turned the same way). */
-export function EventHeader({ session: s, round, note, picture = true }: { session: Session; round: number | null; note?: string; picture?: boolean }) {
+/** "2026-12-06T13:03:31" (UTC, as stored) -> "2026. 12. 6. 22:03" in Korea. */
+const koreanTime = (utc: string) =>
+  new Date(`${utc.replace(/Z$/, "")}Z`).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
+type HeaderProps = { session: Session; round: number | null; facts?: string[]; children?: ReactNode };
+
+/** The bar over a session: the weekend's name with its flag, what is known about it, and what the page adds on the right. */
+export function EventHeader({ session: s, round, facts = [], children }: HeaderProps) {
   return (
-    <header className="event with-circuit">
-      <div>
-        <p className="kicker">
-          {s.year}
-          {round !== null && ` · 라운드 ${round}`} · {sessionName(s.session_name)}
-        </p>
-        <h1>
-          {s.country_flag && <img className="flag" src={s.country_flag} alt="" onError={hide} />}
-          {s.meeting_name ?? s.location}
-        </h1>
-        <p className="subtitle">{[s.meeting_name && s.location, s.country_name, s.circuit_short_name, note].filter(Boolean).join(" · ")}</p>
-      </div>
-      {picture && s.circuit_image && <img className="circuit" src={s.circuit_image} alt="" onError={hide} />}
+    <header className="meta-bar">
+      <h1>
+        {s.country_flag && <img className="flag" src={s.country_flag} alt="" onError={hide} />}
+        {s.year} {s.meeting_name ?? s.location}
+      </h1>
+      <ul className="facts">
+        {[round !== null && `라운드 ${round}`, sessionName(s.session_name), s.circuit_short_name, `${koreanTime(s.start_time)} 한국 시간`, ...facts].filter(Boolean).map((fact) => (
+          <li key={String(fact)}>{fact}</li>
+        ))}
+      </ul>
+      {children && <div className="meta-more">{children}</div>}
     </header>
   );
 }

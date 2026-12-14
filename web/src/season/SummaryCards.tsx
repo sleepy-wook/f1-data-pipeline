@@ -6,10 +6,12 @@ import { pointsText, seasonLeaders, type SummaryRow } from "./season";
 export function SummaryCards({ summary, year }: { summary: SummaryRow[]; year: number }) {
   const champion = summary[0];
   return (
-    <div className="season-top">
+    <section className="panel">
+      <header className="panel-head">
+        <h2>포인트 1위</h2>
+      </header>
       {champion && (
         <div className="champion">
-          <div className="label">포인트 1위</div>
           <div className="who">
             <DriverName full={champion.full_name} acronym={champion.name_acronym} colour={champion.team_colour} photo={champion.headshot_url ?? null} size={40} short />
           </div>
@@ -19,6 +21,9 @@ export function SummaryCards({ summary, year }: { summary: SummaryRow[]; year: n
           </div>
         </div>
       )}
+      <header className="panel-head">
+        <h2>부문별 1위</h2>
+      </header>
       <dl className="leaders">
         {seasonLeaders(summary).map((l) => (
           <div key={l.label}>
@@ -34,16 +39,19 @@ export function SummaryCards({ summary, year }: { summary: SummaryRow[]; year: n
           </div>
         ))}
       </dl>
-    </div>
+    </section>
   );
 }
 
 /** Every driver's season in one table. */
 export function SeasonTable({ summary, year }: { summary: SummaryRow[]; year: number }) {
   return (
+      <section className="panel">
+      <header className="panel-head">
+        <h2>드라이버별 시즌</h2>
+      </header>
       <div className="table-scroll">
-      <table className="standings season-table">
-        <caption>드라이버별 시즌</caption>
+      <table className="standings season-table" aria-label="드라이버별 시즌">
         <thead>
           <tr>
             <th className="num">순위</th>
@@ -76,5 +84,6 @@ export function SeasonTable({ summary, year }: { summary: SummaryRow[]; year: nu
         </tbody>
       </table>
       </div>
+      </section>
   );
 }

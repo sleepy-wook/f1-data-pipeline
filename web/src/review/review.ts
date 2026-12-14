@@ -63,6 +63,21 @@ export type Message = {
   message: string;
 };
 
+export type MessageKind = "sc" | "vsc" | "red" | "yellow" | "penalty" | "finish";
+
+/** What a message is about, for its label; null for the many that are only notes (blue flags, deleted laps). */
+export function messageKind(m: Message): MessageKind | null {
+  const text = m.message.toUpperCase();
+  if (m.category === "SafetyCar") return text.includes("VIRTUAL") || text.includes("VSC") ? "vsc" : "sc";
+  if (m.flag === "RED") return "red";
+  if (m.flag === "YELLOW" || m.flag === "DOUBLE YELLOW") return "yellow";
+  if (m.flag === "CHEQUERED") return "finish";
+  return text.includes("PENALTY FOR CAR") && !text.includes("PENALTY SERVED") ? "penalty" : null;
+}
+
+/** The messages that changed the session: all of the kinds above but a single yellow flag, which comes and goes. */
+export const isMajor = (m: Message) => messageKind(m) !== null && m.flag !== "YELLOW";
+
 /** Index of the latest message at or before `seconds` (-1 before the first). Messages are in time order. */
 export function latestMessage(messages: Message[], seconds: number): number {
   let lo = 0;

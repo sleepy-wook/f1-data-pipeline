@@ -1,6 +1,6 @@
 import type { Driver } from "../api";
 import type { Car, Replay } from "../replay/replay";
-import { carStatus, lapAt, lapEnds, latestMessage, secondsAtLap, standingsAt, trackStatus, type Message } from "./review";
+import { carStatus, isMajor, lapAt, lapEnds, latestMessage, secondsAtLap, standingsAt, trackStatus, type Message } from "./review";
 
 const car = (p: (number | null)[], v = 100): Car => ({ x: p.map(() => 0), y: p.map(() => 0), h: p.map(() => 0), v: p.map(() => v), p });
 
@@ -55,4 +55,16 @@ test("the track is under a safety car from its call until about a lap after it i
   expect([99, 100, 159, 160, 300, 589, 590, 900, 1499, 1500].map((s) => trackStatus(messages, s)?.kind ?? null)).toEqual([
     null, "vsc", "vsc", null, "sc", "sc", null, "red", "red", null,
   ]);
+});
+
+test("major events are safety cars, red and double yellow flags, new penalties and the finish", () => {
+  const major = (category: string, flag: string | null, message: string) => isMajor({ category, flag, message } as Message);
+  expect(major("SafetyCar", null, "VSC DEPLOYED")).toBe(true);
+  expect(major("Flag", "RED", "RED FLAG")).toBe(true);
+  expect(major("Flag", "DOUBLE YELLOW", "DOUBLE YELLOW IN TRACK SECTOR 22")).toBe(true);
+  expect(major("Flag", "CHEQUERED", "CHEQUERED FLAG")).toBe(true);
+  expect(major("Other", null, "FIA STEWARDS: 5 SECOND TIME PENALTY FOR CAR 10 (GAS) - CAUSING A COLLISION")).toBe(true);
+  expect(major("Other", null, "FIA STEWARDS: PENALTY SERVED - 5 SECOND TIME PENALTY FOR CAR 10 (GAS)")).toBe(false);
+  expect(major("Flag", "YELLOW", "YELLOW IN TRACK SECTOR 21")).toBe(false);
+  expect(major("Flag", "BLUE", "WAVED BLUE FLAG FOR CAR 11 (PER)")).toBe(false);
 });
